@@ -1,10 +1,10 @@
 # ESTADO del proyecto — DentalCare
 
-Última actualización: 2026-11-29 11:01 GST por Manager (Corrección B-01/B-02 y M-01..M-05 en prompt T-09b)
+Última actualización: 2026-11-29 12:49 GST por Manager (Inicio Coder T-09b tras APTO del Revisor en `8bbd129`)
 Nivel de riesgo del proyecto: 3 (sube a 4 antes de pacientes reales) · Modo profesor: SÍ · Lecciones: `docs/APRENDIZAJE.md`
 
 ## Ahora mismo
-- En curso: `T-09b` — Modo Bimoneda por Clínica (Moneda Secundaria + Tasa del Día Congelada, ej. USD + Bs.) (`[DELICADA]`, prompt `docs/prompts/T-09b.md` en revisión por `Revisor T-09b` antes de entregarse al Coder, R-02)
+- En curso: `T-09b` — Modo Bimoneda por Clínica (Moneda Secundaria + Tasa del Día Congelada, ej. USD + Bs.) (`[DELICADA]`, prompt `APTO` por el Revisor en `8bbd129`, entregado al Coder `T-09b modo-bimoneda`)
 - Bloqueado por el humano: Ninguno (`dentalcare-dev` tiene migraciones `T-02`–`T-08` aplicadas + cuentas sintéticas listas)
 - Próxima tarea propuesta: `T-10` — Presupuestos (`quotes` + `quote_items`) con Cálculo Exacto (`[DELICADA]`, tras fusionar `T-09b`)
 
@@ -22,7 +22,7 @@ Nivel de riesgo del proyecto: 3 (sube a 4 antes de pacientes reales) · Modo pro
 | T-07 Catálogo de tratamientos | T-07 catalogo-tratamientos | `t-07-catalogo-tratamientos` | — (en serie) | #30 | ✅ Fusionada | 2026-11-27 | 2026-11-28 (`9d6dc99`) | 1 (PR) / 2 (prompt) | 1 (en prompt: B-01 archivado puro; 0 en PR) | `[DELICADA]` Revisor `APROBADO` en `4cdafb4d`; preview móvil/escritorio + 4 eventos `treatment.*` en `dentalcare-dev`: PASÓ |
 | T-08 Agenda + Notas + Panel del día | T-08 agenda-citas-notas | `t-08-agenda-citas-notas` | — (en serie) | #35 | ✅ Fusionada | 2026-11-28 | 2026-11-28 (`c0a12d5`) | 1 (PR) / 3 (prompt) | 6 (en prompt: B-01..B-05 + B-02b; 0 en PR) | `[DELICADA]` Revisor `APROBADO` en `1232f2cc` al 1.er intento; preview + `appointment.*` sin PII en `dentalcare-dev`: PASÓ |
 | T-09 Recordatorios WhatsApp (`wa.me`) + botón rápido Agendar cita | T-09 whatsapp-y-cita-rapida | `t-09-whatsapp-recordatorios` | — (en serie) | #38 | ✅ Fusionada | 2026-11-28 | 2026-11-28 (`bb3dfff`) | 1 (PR) | 0 | Preview + botón rápido "Agendar cita" + `wa.me` sin datos clínicos + `appointment.reminder_sent` `{}` en `dentalcare-dev`: PASÓ |
-| T-09b Modo bimoneda (USD + Bs. + tasa del día) | Revisor T-09b | `main` (prompt) | — (en serie) | — | 🔍 En revisión | 2026-11-28 | | 2 (prompt) | 2 (en prompt: B-01 `mapClinicRow`/test y B-02 overflow UI atrapados por Revisor) | `[DELICADA]` Prompt `docs/prompts/T-09b.md` corregido (B-01/B-02 + M-01..M-05), en 2.ª validación por Revisor antes de Coder (R-02) |
+| T-09b Modo bimoneda (USD + Bs. + tasa del día) | T-09b modo-bimoneda | `t-09b-modo-bimoneda` | — (en serie) | — | 🛠️ En curso | 2026-11-29 | | 2 (prompt) | 2 (en prompt: B-01 `mapClinicRow`/test y B-02 overflow UI atrapados por Revisor) | `[DELICADA]` Prompt `APTO` por Revisor (`8bbd129`), en manos del Coder |
 | T-10 Presupuestos exactos | — | — | — (en serie) | — | ⏳ Pendiente | | | | | `[DELICADA]` Depende de T-05, T-07, T-09b |
 | T-11 Facturación y pagos básicos | — | — | — (en serie) | — | ⏳ Pendiente | | | | | `[DELICADA]` Depende de T-10 |
 | T-12 Deploy + Sentry + Rollback | — | — | — (en serie) | — | ⏳ Pendiente | | | | | `[DELICADA]` Crea `docs/DEPLOY.md` |
