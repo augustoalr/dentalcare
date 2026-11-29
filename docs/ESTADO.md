@@ -1,6 +1,6 @@
 # ESTADO del proyecto — DentalCare
 
-Última actualización: 2026-11-28 21:55 GST por Manager (Cierre T-09 PR #38 `bb3dfff` y envío de prompt T-09b al Revisor)
+Última actualización: 2026-11-29 11:01 GST por Manager (Corrección B-01/B-02 y M-01..M-05 en prompt T-09b)
 Nivel de riesgo del proyecto: 3 (sube a 4 antes de pacientes reales) · Modo profesor: SÍ · Lecciones: `docs/APRENDIZAJE.md`
 
 ## Ahora mismo
@@ -22,7 +22,7 @@ Nivel de riesgo del proyecto: 3 (sube a 4 antes de pacientes reales) · Modo pro
 | T-07 Catálogo de tratamientos | T-07 catalogo-tratamientos | `t-07-catalogo-tratamientos` | — (en serie) | #30 | ✅ Fusionada | 2026-11-27 | 2026-11-28 (`9d6dc99`) | 1 (PR) / 2 (prompt) | 1 (en prompt: B-01 archivado puro; 0 en PR) | `[DELICADA]` Revisor `APROBADO` en `4cdafb4d`; preview móvil/escritorio + 4 eventos `treatment.*` en `dentalcare-dev`: PASÓ |
 | T-08 Agenda + Notas + Panel del día | T-08 agenda-citas-notas | `t-08-agenda-citas-notas` | — (en serie) | #35 | ✅ Fusionada | 2026-11-28 | 2026-11-28 (`c0a12d5`) | 1 (PR) / 3 (prompt) | 6 (en prompt: B-01..B-05 + B-02b; 0 en PR) | `[DELICADA]` Revisor `APROBADO` en `1232f2cc` al 1.er intento; preview + `appointment.*` sin PII en `dentalcare-dev`: PASÓ |
 | T-09 Recordatorios WhatsApp (`wa.me`) + botón rápido Agendar cita | T-09 whatsapp-y-cita-rapida | `t-09-whatsapp-recordatorios` | — (en serie) | #38 | ✅ Fusionada | 2026-11-28 | 2026-11-28 (`bb3dfff`) | 1 (PR) | 0 | Preview + botón rápido "Agendar cita" + `wa.me` sin datos clínicos + `appointment.reminder_sent` `{}` en `dentalcare-dev`: PASÓ |
-| T-09b Modo bimoneda (USD + Bs. + tasa del día) | Revisor T-09b | `main` (prompt) | — (en serie) | — | 🔍 En revisión | 2026-11-28 | | 1 (prompt) | 0 | `[DELICADA]` Prompt `docs/prompts/T-09b.md` en validación por Revisor antes de Coder (R-02); antes de T-10 y T-11 |
+| T-09b Modo bimoneda (USD + Bs. + tasa del día) | Revisor T-09b | `main` (prompt) | — (en serie) | — | 🔍 En revisión | 2026-11-28 | | 2 (prompt) | 2 (en prompt: B-01 `mapClinicRow`/test y B-02 overflow UI atrapados por Revisor) | `[DELICADA]` Prompt `docs/prompts/T-09b.md` corregido (B-01/B-02 + M-01..M-05), en 2.ª validación por Revisor antes de Coder (R-02) |
 | T-10 Presupuestos exactos | — | — | — (en serie) | — | ⏳ Pendiente | | | | | `[DELICADA]` Depende de T-05, T-07, T-09b |
 | T-11 Facturación y pagos básicos | — | — | — (en serie) | — | ⏳ Pendiente | | | | | `[DELICADA]` Depende de T-10 |
 | T-12 Deploy + Sentry + Rollback | — | — | — (en serie) | — | ⏳ Pendiente | | | | | `[DELICADA]` Crea `docs/DEPLOY.md` |
@@ -48,5 +48,5 @@ Estados: ⏳ Pendiente · 🛠️ En curso · 🔍 En revisión · 🔁 Cambios 
 - Privacidad y términos → `T-14`, obligatorio antes de admitir usuarios/pacientes reales
 
 ## Métricas (actualizar al cerrar cada tarea)
-- Lead time medio: ~2 h (10 tareas) · Bugs en producción este mes: 0 · CAMBIOS NECESARIOS del Revisor: 8
+- Lead time medio: ~2 h (10 tareas) · Bugs en producción este mes: 0 · CAMBIOS NECESARIOS del Revisor: 9
 - CI verde al primer intento: 9 / 10 · Lecciones anotadas: 11
