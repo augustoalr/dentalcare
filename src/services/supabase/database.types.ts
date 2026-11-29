@@ -22,6 +22,10 @@ export type ClinicRow = {
   tax_label: string;
   timezone: string;
   default_locale: SupportedLocale;
+  secondary_currency_code: string | null;
+  secondary_currency_symbol: string | null;
+  exchange_rate_micros: number | null;
+  exchange_rate_updated_at: string | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
@@ -36,6 +40,10 @@ export type ClinicInsert = {
   tax_label?: string;
   timezone?: string;
   default_locale?: SupportedLocale;
+  secondary_currency_code?: string | null;
+  secondary_currency_symbol?: string | null;
+  exchange_rate_micros?: number | null;
+  exchange_rate_updated_at?: string | null;
   created_at?: string;
   updated_at?: string;
   deleted_at?: string | null;
@@ -49,6 +57,10 @@ export type ClinicUpdate = {
   tax_label?: string;
   timezone?: string;
   default_locale?: SupportedLocale;
+  secondary_currency_code?: string | null;
+  secondary_currency_symbol?: string | null;
+  exchange_rate_micros?: number | null;
+  exchange_rate_updated_at?: string | null;
   updated_at?: string;
   deleted_at?: string | null;
 };

@@ -182,7 +182,8 @@
       "taxLabelTooLong": "La etiqueta de impuesto no puede superar 20 caracteres.",
       "timezoneRequired": "Introduce la zona horaria de la clínica.",
       "timezoneTooLong": "La zona horaria no puede superar 64 caracteres.",
-      "defaultLocaleInvalid": "Selecciona un idioma predeterminado admitido."
+      "defaultLocaleInvalid": "Selecciona un idioma predeterminado admitido.",
+      "primaryCurrencyConflictsWithSecondary": "La moneda principal no puede coincidir con tu moneda secundaria activa ({secondary}). Cambia o desactiva primero el modo bimoneda."
     },
     "preview": {
       "badge": "Vista previa de cálculo",
@@ -191,8 +192,56 @@
       "subtotalLabel": "Subtotal de ejemplo",
       "totalLabel": "Total con impuesto",
       "activeCurrencyLabel": "Moneda ISO",
+      "activeExchangeRateLabel": "Tasa del día",
       "activeTimezoneLabel": "Zona horaria",
-      "activeDefaultLocaleLabel": "Idioma predeterminado"
+      "activeDefaultLocaleLabel": "Idioma predeterminado",
+      "secondaryEquivalent": "≈ {amount}"
+    },
+    "dualCurrency": {
+      "cardTitle": "Modo bimoneda y tasa del día",
+      "cardDescription": "Opcional para clínicas que operan con dos monedas (por ejemplo USD + Bs.). Las clínicas de una sola moneda pueden dejarlo desactivado.",
+      "statusActiveBadge": "Activo",
+      "statusDisabledBadge": "Desactivado (1 moneda)",
+      "enableLabel": "Activar modo bimoneda (ej. USD + Bs.)",
+      "enableHint": "Muestra importes equivalentes exactos con tu tasa del día sin errores de coma flotante.",
+      "fillVesPresetButton": "Rellenar moneda secundaria VES (Bs.)",
+      "fillVesPresetHint": "Rellena únicamente VES y Bs. Introduce manualmente la tasa real del día antes de guardar.",
+      "currentRateLabel": "Tasa del día actual",
+      "lastUpdatedLabel": "Última actualización: {timestamp}",
+      "lastUpdatedPending": "Aún sin registrar",
+      "secondaryCodeLabel": "Código de moneda secundaria",
+      "secondaryCodePlaceholder": "VES",
+      "secondaryCodeHint": "Código ISO de 3 letras distinto de {primary} (por ejemplo VES, EUR, COP).",
+      "secondarySymbolLabel": "Símbolo de moneda secundaria",
+      "secondarySymbolPlaceholder": "Bs.",
+      "secondarySymbolHint": "Se muestra junto a los importes convertidos (por ejemplo Bs., €, $).",
+      "rateLabel": "Tasa del día (1 {primary} = ? {secondary})",
+      "ratePlaceholder": "52,35",
+      "rateHint": "Tasa positiva con hasta 6 decimales (usando . o ,). Se guarda en enteros exactos.",
+      "saveButton": "Guardar configuración bimoneda",
+      "updateRateButton": "Actualizar tasa del día",
+      "disableButton": "Desactivar modo bimoneda",
+      "savingButton": "Guardando…",
+      "resetButton": "Descartar cambios",
+      "auditNotice": "Cada actualización de la tasa queda registrada automáticamente con la fecha del servidor en la auditoría inmutable.",
+      "readOnlyDisabled": "Esta clínica opera con una sola moneda ({primary}).",
+      "readOnlyActiveHint": "Solo un Administrador puede actualizar la tasa del día o la moneda secundaria.",
+      "feedback": {
+        "savedTitle": "Configuración bimoneda guardada",
+        "savedDescription": "Tu tasa del día ya está activa en la clínica y registrada en el historial de auditoría.",
+        "disabledTitle": "Modo bimoneda desactivado",
+        "disabledDescription": "Tu clínica opera ahora con una sola moneda y el cambio quedó registrado en la auditoría.",
+        "saveErrorTitle": "No se pudo guardar el modo bimoneda",
+        "saveErrorDescription": "No pudimos guardar los cambios de bimoneda en este momento. Tus valores siguen en pantalla para que puedas revisarlos y volver a intentarlo."
+      },
+      "validation": {
+        "secondaryCodeRequired": "Introduce un código de moneda secundaria de 3 letras.",
+        "secondaryCodeInvalid": "Introduce un código ISO válido de 3 letras como VES, EUR o USD.",
+        "secondaryCodeSameAsPrimary": "La moneda secundaria debe ser distinta de tu moneda principal ({primary}).",
+        "secondarySymbolRequired": "Introduce el símbolo de la moneda secundaria.",
+        "secondarySymbolTooLong": "El símbolo de la moneda secundaria no puede superar 10 caracteres.",
+        "exchangeRateInvalid": "Introduce una tasa del día positiva con hasta 6 decimales (por ejemplo 52,35)."
+      }
     }
   },
   "patients": {
@@ -498,6 +547,7 @@
     },
     "card": {
       "durationMinutes": "{minutes} min",
+      "secondaryEquivalent": "≈ {amount}",
       "editButton": "Editar",
       "archiveButton": "Archivar",
       "archivedOn": "Archivado el {date}",
@@ -572,6 +622,7 @@
       "previewBaseLabel": "Precio base",
       "previewTaxLabel": "{taxLabel} ({rate}%)",
       "previewTotalLabel": "Total estimado con impuesto",
+      "previewSecondaryEquivalent": "≈ {amount}",
       "previewInvalidHint": "Introduce un importe válido (por ejemplo 150,50) para previsualizar el formato y el impuesto de la clínica.",
       "auditNotice": "Cada creación o edición queda registrada automáticamente en el historial de auditoría inmutable de tu clínica.",
       "createSubmitButton": "Crear tratamiento",

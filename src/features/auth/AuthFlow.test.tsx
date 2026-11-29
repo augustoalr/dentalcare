@@ -125,6 +125,7 @@ function createMockRepository(overrides?: {
     getCurrentProfile: getCurrentProfileMock,
     updatePreferredLocale: updatePreferredLocaleMock,
     updateClinicSettings: updateClinicSettingsMock,
+    updateClinicDualCurrency: vi.fn(),
     appendAuditLog: vi.fn().mockResolvedValue(undefined),
   };
 
