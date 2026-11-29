@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { Archive, Clock, Pencil } from 'lucide-react';
-import { formatMoney, type CurrencyDisplayConfig } from '@/domain/money';
+import {
+  formatDualMoney,
+  type CurrencyDisplayConfig,
+  type DualCurrencyConfig,
+} from '@/domain/money';
 import {
   getLocalizedTreatmentName,
   getSecondaryTreatmentName,
@@ -15,6 +19,7 @@ import { Button } from '@/ui/components/ui/button';
 export interface TreatmentCardProps {
   readonly treatment: TreatmentRecord;
   readonly currencyConfig: CurrencyDisplayConfig;
+  readonly dualCurrency?: DualCurrencyConfig | null;
   readonly isAdmin: boolean;
   readonly onEdit?: (treatment: TreatmentRecord) => void;
   readonly onArchive?: (treatment: TreatmentRecord) => Promise<void>;
@@ -23,6 +28,7 @@ export interface TreatmentCardProps {
 export function TreatmentCard({
   treatment,
   currencyConfig,
+  dualCurrency = null,
   isAdmin,
   onEdit,
   onArchive,
@@ -35,9 +41,10 @@ export function TreatmentCard({
   const primaryName = getLocalizedTreatmentName(treatment, locale);
   const secondaryName = getSecondaryTreatmentName(treatment, locale);
   const categoryLabel = t(getTreatmentCategoryLabelKey(treatment.category));
-  const formattedPrice = formatMoney(
+  const dualPrice = formatDualMoney(
     treatment.defaultPriceCents,
     currencyConfig,
+    dualCurrency,
     locale,
   );
   const formattedDuration = t('treatments.card.durationMinutes').replace(
@@ -105,9 +112,19 @@ export function TreatmentCard({
         </div>
 
         <div className="flex flex-col gap-2 sm:items-end shrink-0">
-          <p className="text-lg font-bold tracking-tight text-text-primary tabular-nums break-words">
-            {formattedPrice}
-          </p>
+          <div className="space-y-0.5 sm:text-right">
+            <p className="text-lg font-bold tracking-tight text-text-primary tabular-nums break-words">
+              {dualPrice.primaryFormatted}
+            </p>
+            {dualPrice.secondaryFormatted ? (
+              <p className="text-xs font-medium text-text-muted tabular-nums break-words">
+                {t('treatments.card.secondaryEquivalent').replace(
+                  '{amount}',
+                  dualPrice.secondaryFormatted,
+                )}
+              </p>
+            ) : null}
+          </div>
 
           {isAdmin && !isConfirmingArchive ? (
             <div className="flex flex-wrap items-center gap-2">

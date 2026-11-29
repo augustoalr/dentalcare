@@ -8,6 +8,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { getClinicDualCurrencyConfig } from '@/domain/money';
 import {
   filterTreatments,
   isTreatmentCategory,
@@ -187,6 +188,10 @@ export function TreatmentsPage({ treatmentRepository }: TreatmentsPageProps) {
   const pausedCount = useMemo(
     () => treatments.filter((item) => !item.isActive).length,
     [treatments],
+  );
+  const dualCurrency = useMemo(
+    () => (clinic ? getClinicDualCurrencyConfig(clinic) : null),
+    [clinic],
   );
 
   if (authStatus === 'loading') {
@@ -662,6 +667,7 @@ export function TreatmentsPage({ treatmentRepository }: TreatmentsPageProps) {
                       key={treatment.id}
                       treatment={treatment}
                       currencyConfig={clinic}
+                      dualCurrency={dualCurrency}
                       isAdmin={isAdmin}
                       onEdit={
                         isAdmin

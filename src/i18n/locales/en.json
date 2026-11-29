@@ -182,7 +182,8 @@
       "taxLabelTooLong": "Tax label must be 20 characters or fewer.",
       "timezoneRequired": "Enter the clinic timezone.",
       "timezoneTooLong": "Timezone must be 64 characters or fewer.",
-      "defaultLocaleInvalid": "Select a supported default language."
+      "defaultLocaleInvalid": "Select a supported default language.",
+      "primaryCurrencyConflictsWithSecondary": "Primary currency cannot match your active secondary currency ({secondary}). Change or disable dual currency first."
     },
     "preview": {
       "badge": "Calculation preview",
@@ -191,8 +192,56 @@
       "subtotalLabel": "Sample subtotal",
       "totalLabel": "Total with tax",
       "activeCurrencyLabel": "ISO currency",
+      "activeExchangeRateLabel": "Daily exchange rate",
       "activeTimezoneLabel": "Timezone",
-      "activeDefaultLocaleLabel": "Default language"
+      "activeDefaultLocaleLabel": "Default language",
+      "secondaryEquivalent": "≈ {amount}"
+    },
+    "dualCurrency": {
+      "cardTitle": "Dual currency & daily exchange rate",
+      "cardDescription": "Optional for clinics operating in two currencies (such as USD + Bs.). Single-currency clinics can leave this disabled.",
+      "statusActiveBadge": "Active",
+      "statusDisabledBadge": "Disabled (1 currency)",
+      "enableLabel": "Enable dual currency (e.g. USD + Bs.)",
+      "enableHint": "Shows exact converted equivalents using your daily exchange rate without floating-point rounding drift.",
+      "fillVesPresetButton": "Fill VES (Bs.) secondary currency",
+      "fillVesPresetHint": "Pre-fills VES and Bs. only. Enter today's real exchange rate manually before saving.",
+      "currentRateLabel": "Current daily exchange rate",
+      "lastUpdatedLabel": "Last updated: {timestamp}",
+      "lastUpdatedPending": "Not recorded yet",
+      "secondaryCodeLabel": "Secondary currency code",
+      "secondaryCodePlaceholder": "VES",
+      "secondaryCodeHint": "3-letter ISO code different from {primary} (for example VES, EUR, COP).",
+      "secondarySymbolLabel": "Secondary currency symbol",
+      "secondarySymbolPlaceholder": "Bs.",
+      "secondarySymbolHint": "Shown next to converted amounts (for example Bs., €, $).",
+      "rateLabel": "Daily exchange rate (1 {primary} = ? {secondary})",
+      "ratePlaceholder": "52.35",
+      "rateHint": "Positive rate with up to 6 decimals (using . or ,). Stored in exact integer micros.",
+      "saveButton": "Save dual currency",
+      "updateRateButton": "Update daily rate",
+      "disableButton": "Disable dual currency",
+      "savingButton": "Saving…",
+      "resetButton": "Reset changes",
+      "auditNotice": "Every exchange rate update is automatically recorded with the server timestamp in your clinic's immutable audit log.",
+      "readOnlyDisabled": "This clinic operates with a single currency ({primary}).",
+      "readOnlyActiveHint": "Only an Administrator can update the daily exchange rate or secondary currency.",
+      "feedback": {
+        "savedTitle": "Dual currency settings saved",
+        "savedDescription": "Your daily exchange rate is now active across the clinic and recorded in the audit log.",
+        "disabledTitle": "Dual currency disabled",
+        "disabledDescription": "Your clinic is now operating in single-currency mode and the change was recorded in the audit log.",
+        "saveErrorTitle": "Could not save dual currency settings",
+        "saveErrorDescription": "We could not save your dual currency changes right now. Your entered values are still on screen so you can review and try again."
+      },
+      "validation": {
+        "secondaryCodeRequired": "Enter a 3-letter secondary currency code.",
+        "secondaryCodeInvalid": "Enter a valid 3-letter ISO code such as VES, EUR, or USD.",
+        "secondaryCodeSameAsPrimary": "Secondary currency must be different from your primary currency ({primary}).",
+        "secondarySymbolRequired": "Enter a secondary currency symbol.",
+        "secondarySymbolTooLong": "Secondary currency symbol must be 10 characters or fewer.",
+        "exchangeRateInvalid": "Enter a positive daily exchange rate with up to 6 decimals (for example 52.35)."
+      }
     }
   },
   "patients": {
@@ -498,6 +547,7 @@
     },
     "card": {
       "durationMinutes": "{minutes} min",
+      "secondaryEquivalent": "≈ {amount}",
       "editButton": "Edit",
       "archiveButton": "Archive",
       "archivedOn": "Archived {date}",
@@ -572,6 +622,7 @@
       "previewBaseLabel": "Base price",
       "previewTaxLabel": "{taxLabel} ({rate}%)",
       "previewTotalLabel": "Estimated total with tax",
+      "previewSecondaryEquivalent": "≈ {amount}",
       "previewInvalidHint": "Enter a valid amount (for example 150.50) to preview exact clinic formatting and tax.",
       "auditNotice": "Every creation or edit is automatically recorded in your clinic's immutable audit log.",
       "createSubmitButton": "Create treatment",
