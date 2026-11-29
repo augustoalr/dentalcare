@@ -196,6 +196,10 @@ describe('Supabase frontend wrapper security and degraded mode (R-11)', () => {
         tax_label: 'IVA',
         timezone: 'Europe/Madrid',
         default_locale: 'es',
+        secondary_currency_code: null,
+        secondary_currency_symbol: null,
+        exchange_rate_micros: null,
+        exchange_rate_updated_at: null,
         created_at: '2026-11-25T00:00:00Z',
         updated_at: '2026-11-26T00:00:00Z',
         deleted_at: null,
@@ -255,6 +259,51 @@ describe('Supabase frontend wrapper security and degraded mode (R-11)', () => {
       taxLabel: 'IVA',
       timezone: 'Europe/Madrid',
       defaultLocale: 'es',
+      secondaryCurrencyCode: null,
+      secondaryCurrencySymbol: null,
+      exchangeRateMicros: null,
+      exchangeRateUpdatedAt: null,
+    });
+
+    // Legacy / partial row with undefined dual-currency columns still maps cleanly to null (B-01)
+    singleSpy.mockResolvedValueOnce({
+      data: {
+        id: 'clinic-1',
+        name: 'Clínica Sintética Madrid',
+        currency_code: 'EUR',
+        currency_symbol: '€',
+        tax_rate_bps: 2100,
+        tax_label: 'IVA',
+        timezone: 'Europe/Madrid',
+        default_locale: 'es',
+        created_at: '2026-11-25T00:00:00Z',
+        updated_at: '2026-11-26T00:00:00Z',
+        deleted_at: null,
+      },
+      error: null,
+    });
+    const legacyUpdated = await repo.updateClinicSettings('clinic-1', {
+      name: 'Clínica Sintética Madrid',
+      currencyCode: 'EUR',
+      currencySymbol: '€',
+      taxRateBps: 2100,
+      taxLabel: 'IVA',
+      timezone: 'Europe/Madrid',
+      defaultLocale: 'es',
+    });
+    expect(legacyUpdated).toEqual({
+      id: 'clinic-1',
+      name: 'Clínica Sintética Madrid',
+      currencyCode: 'EUR',
+      currencySymbol: '€',
+      taxRateBps: 2100,
+      taxLabel: 'IVA',
+      timezone: 'Europe/Madrid',
+      defaultLocale: 'es',
+      secondaryCurrencyCode: null,
+      secondaryCurrencySymbol: null,
+      exchangeRateMicros: null,
+      exchangeRateUpdatedAt: null,
     });
 
     await expect(
@@ -285,6 +334,161 @@ describe('Supabase frontend wrapper security and degraded mode (R-11)', () => {
         defaultLocale: 'es',
       }),
     ).rejects.toThrow('Failed to update clinic settings');
+  });
+
+  it('sends ONLY the 3 dual-currency columns in updateClinicDualCurrency, maps PostgREST bigint strings safely, and rejects malformed/unsafe rates (T-09b B-01)', async () => {
+    const singleSpy = vi.fn().mockResolvedValue({
+      data: {
+        id: 'clinic-ve',
+        name: 'Clínica Sintética Caracas',
+        currency_code: 'USD',
+        currency_symbol: '$',
+        tax_rate_bps: 0,
+        tax_label: 'IVA',
+        timezone: 'America/Caracas',
+        default_locale: 'es',
+        secondary_currency_code: 'VES',
+        secondary_currency_symbol: 'Bs.',
+        // Simulate PostgREST serializing PostgreSQL bigint as numeric string
+        exchange_rate_micros: '52345600',
+        exchange_rate_updated_at: '2026-11-28T11:30:00Z',
+        created_at: '2026-11-25T00:00:00Z',
+        updated_at: '2026-11-28T11:30:00Z',
+        deleted_at: null,
+      },
+      error: null,
+    });
+    const selectSpy = vi.fn().mockReturnValue({ single: singleSpy });
+    const isSpy = vi.fn().mockReturnValue({ select: selectSpy });
+    const eqSpy = vi.fn().mockReturnValue({ is: isSpy });
+    const updateSpy = vi.fn().mockReturnValue({ eq: eqSpy });
+    const fromSpy = vi.fn().mockReturnValue({ update: updateSpy });
+
+    const repo = new SupabaseClinicAccessRepository({
+      from: fromSpy,
+    } as unknown as DentalCareSupabaseClient);
+
+    const enabledClinic = await repo.updateClinicDualCurrency('clinic-ve', {
+      enabled: true,
+      secondaryCurrencyCode: 'VES',
+      secondaryCurrencySymbol: 'Bs.',
+      exchangeRateMicros: 52_345_600,
+    });
+
+    expect(fromSpy).toHaveBeenCalledWith('clinics');
+    expect(fromSpy).not.toHaveBeenCalledWith('audit_log');
+
+    const enablePayload = updateSpy.mock.calls[0]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(Object.keys(enablePayload).sort()).toEqual([
+      'exchange_rate_micros',
+      'secondary_currency_code',
+      'secondary_currency_symbol',
+    ]);
+    expect(enablePayload).toEqual({
+      secondary_currency_code: 'VES',
+      secondary_currency_symbol: 'Bs.',
+      exchange_rate_micros: 52_345_600,
+    });
+    expect(enablePayload).not.toHaveProperty('exchange_rate_updated_at');
+    expect(enablePayload).not.toHaveProperty('id');
+    expect(enablePayload).not.toHaveProperty('name');
+    expect(enablePayload).not.toHaveProperty('currency_code');
+
+    expect(Object.isFrozen(enabledClinic)).toBe(true);
+    expect(enabledClinic).toEqual({
+      id: 'clinic-ve',
+      name: 'Clínica Sintética Caracas',
+      currencyCode: 'USD',
+      currencySymbol: '$',
+      taxRateBps: 0,
+      taxLabel: 'IVA',
+      timezone: 'America/Caracas',
+      defaultLocale: 'es',
+      secondaryCurrencyCode: 'VES',
+      secondaryCurrencySymbol: 'Bs.',
+      exchangeRateMicros: 52_345_600,
+      exchangeRateUpdatedAt: '2026-11-28T11:30:00Z',
+    });
+
+    // Disable dual currency sends exclusively the 3 columns set to null
+    singleSpy.mockResolvedValueOnce({
+      data: {
+        id: 'clinic-ve',
+        name: 'Clínica Sintética Caracas',
+        currency_code: 'USD',
+        currency_symbol: '$',
+        tax_rate_bps: 0,
+        tax_label: 'IVA',
+        timezone: 'America/Caracas',
+        default_locale: 'es',
+        secondary_currency_code: null,
+        secondary_currency_symbol: null,
+        exchange_rate_micros: null,
+        exchange_rate_updated_at: null,
+        created_at: '2026-11-25T00:00:00Z',
+        updated_at: '2026-11-28T12:00:00Z',
+        deleted_at: null,
+      },
+      error: null,
+    });
+
+    const disabledClinic = await repo.updateClinicDualCurrency('clinic-ve', {
+      enabled: false,
+    });
+    const disablePayload = updateSpy.mock.calls[1]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(disablePayload).toEqual({
+      secondary_currency_code: null,
+      secondary_currency_symbol: null,
+      exchange_rate_micros: null,
+    });
+    expect(disabledClinic.secondaryCurrencyCode).toBeNull();
+    expect(disabledClinic.exchangeRateMicros).toBeNull();
+    expect(disabledClinic.exchangeRateUpdatedAt).toBeNull();
+
+    // Reject malformed non-numeric or unsafe bigint strings from PostgREST (B-01)
+    for (const badMicros of ['52.35', '1e6', '-100', 'abc', '1000000000000000', '0']) {
+      singleSpy.mockResolvedValueOnce({
+        data: {
+          id: 'clinic-ve',
+          name: 'Clínica Sintética Caracas',
+          currency_code: 'USD',
+          currency_symbol: '$',
+          tax_rate_bps: 0,
+          tax_label: 'IVA',
+          timezone: 'America/Caracas',
+          default_locale: 'es',
+          secondary_currency_code: 'VES',
+          secondary_currency_symbol: 'Bs.',
+          exchange_rate_micros: badMicros,
+          exchange_rate_updated_at: '2026-11-28T12:00:00Z',
+          created_at: '2026-11-25T00:00:00Z',
+          updated_at: '2026-11-28T12:00:00Z',
+          deleted_at: null,
+        },
+        error: null,
+      });
+
+      await expect(
+        repo.updateClinicDualCurrency('clinic-ve', {
+          enabled: true,
+          secondaryCurrencyCode: 'VES',
+          secondaryCurrencySymbol: 'Bs.',
+          exchangeRateMicros: 52_000_000,
+        }),
+      ).rejects.toThrow(/exchange_rate_micros/);
+    }
+
+    await expect(
+      repo.updateClinicDualCurrency('   ', { enabled: false }),
+    ).rejects.toThrow(
+      'Cannot update clinic dual currency without a valid clinicId',
+    );
   });
 
   it('encapsulates Supabase Auth in SupabaseAuthService without logging credentials or tokens', async () => {

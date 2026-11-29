@@ -178,6 +178,7 @@ function createMockSessionRigs(role: UserRole, locale: SupportedLocale = 'en') {
     getCurrentProfile: vi.fn().mockResolvedValue(profile),
     updatePreferredLocale: vi.fn().mockResolvedValue(undefined),
     updateClinicSettings: vi.fn().mockResolvedValue(SYNTHETIC_CLINIC),
+    updateClinicDualCurrency: vi.fn().mockResolvedValue(SYNTHETIC_CLINIC),
     appendAuditLog: vi.fn().mockResolvedValue(undefined),
   };
 

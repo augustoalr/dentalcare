@@ -71,33 +71,64 @@ function createSettingsRepository(options?: {
 }) {
   const role = options?.role ?? 'admin';
   const preferredLocale = options?.preferredLocale ?? 'en';
-  const initialClinic =
-    options && 'clinic' in options ? options.clinic : INITIAL_CLINIC;
+  let currentClinic: ClinicSummary | null =
+    options && 'clinic' in options ? (options.clinic ?? null) : INITIAL_CLINIC;
 
   const updateClinicSettingsMock = vi
     .fn()
-    .mockImplementation(async (clinicId: string, input) =>
-      Object.freeze({
+    .mockImplementation(async (clinicId: string, input) => {
+      currentClinic = Object.freeze({
         id: clinicId,
         ...input,
-      }),
-    );
+        secondaryCurrencyCode: currentClinic?.secondaryCurrencyCode ?? null,
+        secondaryCurrencySymbol: currentClinic?.secondaryCurrencySymbol ?? null,
+        exchangeRateMicros: currentClinic?.exchangeRateMicros ?? null,
+        exchangeRateUpdatedAt: currentClinic?.exchangeRateUpdatedAt ?? null,
+      });
+      return currentClinic;
+    });
+
+  const updateClinicDualCurrencyMock = vi
+    .fn()
+    .mockImplementation(async (clinicId: string, input) => {
+      const base = currentClinic ?? INITIAL_CLINIC;
+      currentClinic = input.enabled
+        ? Object.freeze({
+            ...base,
+            id: clinicId,
+            secondaryCurrencyCode: input.secondaryCurrencyCode,
+            secondaryCurrencySymbol: input.secondaryCurrencySymbol,
+            exchangeRateMicros: input.exchangeRateMicros,
+            exchangeRateUpdatedAt: '2026-11-28T14:30:00Z',
+          })
+        : Object.freeze({
+            ...base,
+            id: clinicId,
+            secondaryCurrencyCode: null,
+            secondaryCurrencySymbol: null,
+            exchangeRateMicros: null,
+            exchangeRateUpdatedAt: null,
+          });
+      return currentClinic;
+    });
 
   const appendAuditLogMock = vi.fn().mockResolvedValue(undefined);
 
   const repository: IClinicAccessRepository = {
-    getActiveClinic: vi.fn().mockResolvedValue(initialClinic),
+    getActiveClinic: vi.fn().mockImplementation(async () => currentClinic),
     getCurrentProfile: vi
       .fn()
       .mockResolvedValue(createProfile(role, preferredLocale)),
     updatePreferredLocale: vi.fn().mockResolvedValue(undefined),
     updateClinicSettings: updateClinicSettingsMock,
+    updateClinicDualCurrency: updateClinicDualCurrencyMock,
     appendAuditLog: appendAuditLogMock,
   };
 
   return {
     repository,
     updateClinicSettingsMock,
+    updateClinicDualCurrencyMock,
     appendAuditLogMock,
   };
 }
@@ -105,12 +136,14 @@ function createSettingsRepository(options?: {
 function renderSettingsApp(options?: {
   role?: ClinicRole;
   initialLocale?: SupportedLocale;
+  clinic?: ClinicSummary | null;
   repository?: IClinicAccessRepository;
   authService?: IAuthService;
 }) {
   const rig = createSettingsRepository({
     role: options?.role ?? 'admin',
     preferredLocale: options?.initialLocale ?? 'en',
+    ...(options && 'clinic' in options ? { clinic: options.clinic } : {}),
   });
   const repository = options?.repository ?? rig.repository;
   const authService = options?.authService ?? createAuthService();
@@ -466,4 +499,261 @@ describe('T-04 ClinicSettingsPage — roles, presets, live preview, validation, 
       defaultLocale: 'es',
     });
   });
+
+  it('7. Keeps single-currency clinics clean/disabled, lets admin enable USD + VES (Bs.) with rate 52,35, preview live, update rate, validate currency conflict, and disable dual currency (T-09b)', async () => {
+    const user = userEvent.setup();
+    const usdClinic: ClinicSummary = Object.freeze({
+      id: INITIAL_CLINIC.id,
+      name: 'Clínica Sintética Caracas',
+      currencyCode: 'USD',
+      currencySymbol: '$',
+      taxRateBps: 0,
+      taxLabel: 'IVA',
+      timezone: 'America/Caracas',
+      defaultLocale: 'es',
+      secondaryCurrencyCode: null,
+      secondaryCurrencySymbol: null,
+      exchangeRateMicros: null,
+      exchangeRateUpdatedAt: null,
+    });
+
+    const { updateClinicDualCurrencyMock, updateClinicSettingsMock } =
+      renderSettingsApp({
+        role: 'admin',
+        initialLocale: 'es',
+        clinic: usdClinic,
+      });
+
+    expect(
+      await screen.findByRole('heading', { name: es.settings.title }),
+    ).toBeInTheDocument();
+
+    // Single-currency clinic starts cleanly disabled without secondary inputs or rate rows in preview
+    expect(
+      screen.getByText(es.settings.dualCurrency.statusDisabledBadge),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText(es.settings.dualCurrency.secondaryCodeLabel),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(es.settings.preview.activeExchangeRateLabel),
+    ).not.toBeInTheDocument();
+
+    // Enable dual currency and click VES quick-fill preset (must NOT pre-fill a fake rate)
+    await user.click(
+      screen.getByLabelText(es.settings.dualCurrency.enableLabel),
+    );
+    await user.click(
+      screen.getByRole('button', {
+        name: es.settings.dualCurrency.fillVesPresetButton,
+      }),
+    );
+
+    expect(
+      screen.getByLabelText(es.settings.dualCurrency.secondaryCodeLabel),
+    ).toHaveValue('VES');
+    expect(
+      screen.getByLabelText(es.settings.dualCurrency.secondarySymbolLabel),
+    ).toHaveValue('Bs.');
+    const rateInput = screen.getByLabelText(
+      es.settings.dualCurrency.rateLabel
+        .replace('{primary}', 'USD')
+        .replace('{secondary}', 'Bs.'),
+    );
+    expect(rateInput).toHaveValue('');
+
+    // Enter today's rate 52,35 -> live dual preview updates immediately ($100,00 -> ≈ Bs. 5.235,00)
+    await user.type(rateInput, '52,35');
+    expect(screen.getAllByText('≈ Bs. 5.235,00').length).toBeGreaterThanOrEqual(
+      2,
+    );
+    expect(screen.getByText('1 USD = Bs. 52,35')).toBeInTheDocument();
+
+    // Save dual currency configuration
+    await user.click(
+      screen.getByRole('button', { name: es.settings.dualCurrency.saveButton }),
+    );
+
+    await waitFor(() => {
+      expect(updateClinicDualCurrencyMock).toHaveBeenCalledTimes(1);
+    });
+    expect(updateClinicDualCurrencyMock).toHaveBeenCalledWith(usdClinic.id, {
+      enabled: true,
+      secondaryCurrencyCode: 'VES',
+      secondaryCurrencySymbol: 'Bs.',
+      exchangeRateMicros: 52_350_000,
+    });
+    expect(
+      await screen.findByText(es.settings.dualCurrency.feedback.savedTitle),
+    ).toBeInTheDocument();
+
+    // Conflict guard in main settings form: trying to switch primary currency to VES while VES is secondary shows clear error without calling updateClinicSettings
+    const primaryCurrencyInput = screen.getByLabelText(
+      es.settings.form.currencyCodeLabel,
+    );
+    await user.clear(primaryCurrencyInput);
+    await user.type(primaryCurrencyInput, 'VES');
+    await user.click(
+      screen.getByRole('button', { name: es.settings.form.saveButton }),
+    );
+    expect(
+      await screen.findByText(
+        es.settings.validation.primaryCurrencyConflictsWithSecondary.replace(
+          '{secondary}',
+          'VES',
+        ),
+      ),
+    ).toBeInTheDocument();
+    expect(updateClinicSettingsMock).not.toHaveBeenCalled();
+
+    // Reset main form back to USD
+    await user.click(
+      screen.getByRole('button', { name: es.settings.form.resetButton }),
+    );
+
+    // Conflict guard in dual currency form: trying to set secondary currency equal to primary USD shows translated validation error
+    const secondaryCodeInput = screen.getByLabelText(
+      es.settings.dualCurrency.secondaryCodeLabel,
+    );
+    await user.clear(secondaryCodeInput);
+    await user.type(secondaryCodeInput, 'USD');
+    await user.click(
+      screen.getByRole('button', {
+        name: es.settings.dualCurrency.updateRateButton,
+      }),
+    );
+    expect(
+      await screen.findByText(
+        es.settings.dualCurrency.validation.secondaryCodeSameAsPrimary.replace(
+          '{primary}',
+          'USD',
+        ),
+      ),
+    ).toBeInTheDocument();
+    expect(updateClinicDualCurrencyMock).toHaveBeenCalledTimes(1);
+
+    // Fix secondary back to VES and quick-update daily rate to 54,10
+    await user.clear(secondaryCodeInput);
+    await user.type(secondaryCodeInput, 'VES');
+    await user.clear(rateInput);
+    await user.type(rateInput, '54,10');
+    await user.click(
+      screen.getByRole('button', {
+        name: es.settings.dualCurrency.updateRateButton,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(updateClinicDualCurrencyMock).toHaveBeenCalledTimes(2);
+    });
+    expect(updateClinicDualCurrencyMock).toHaveBeenNthCalledWith(
+      2,
+      usdClinic.id,
+      {
+        enabled: true,
+        secondaryCurrencyCode: 'VES',
+        secondaryCurrencySymbol: 'Bs.',
+        exchangeRateMicros: 54_100_000,
+      },
+    );
+
+    // Disable dual currency
+    await user.click(
+      screen.getByLabelText(es.settings.dualCurrency.enableLabel),
+    );
+    await user.click(
+      screen.getByRole('button', {
+        name: es.settings.dualCurrency.disableButton,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(updateClinicDualCurrencyMock).toHaveBeenCalledTimes(3);
+    });
+    expect(updateClinicDualCurrencyMock).toHaveBeenNthCalledWith(
+      3,
+      usdClinic.id,
+      { enabled: false },
+    );
+    expect(
+      await screen.findByText(es.settings.dualCurrency.feedback.disabledTitle),
+    ).toBeInTheDocument();
+  });
+
+  it.each(['dentist', 'receptionist'] as const)(
+    '8. Renders dual currency in read-only mode for %s (with invalid timezone fallback M-04) and blocks updateClinicDualCurrency in AuthContext (T-09b)',
+    async (nonAdminRole) => {
+      const dualClinicWithBadTz: ClinicSummary = Object.freeze({
+        ...INITIAL_CLINIC,
+        currencyCode: 'USD',
+        currencySymbol: '$',
+        taxRateBps: 0,
+        taxLabel: 'IVA',
+        timezone: 'Invalid/Timezone',
+        defaultLocale: 'es',
+        secondaryCurrencyCode: 'VES',
+        secondaryCurrencySymbol: 'Bs.',
+        exchangeRateMicros: 52_350_000,
+        exchangeRateUpdatedAt: '2026-11-28T14:30:00Z',
+      });
+
+      const rig = createSettingsRepository({
+        role: nonAdminRole,
+        preferredLocale: 'es',
+        clinic: dualClinicWithBadTz,
+      });
+
+      let invokeDualUpdateDirectly!: () => Promise<unknown>;
+      function DirectDualCallerProbe() {
+        const { updateClinicDualCurrency } = useAuth();
+        invokeDualUpdateDirectly = () =>
+          updateClinicDualCurrency({ enabled: false });
+        return null;
+      }
+
+      render(
+        <I18nProvider
+          storage={new InMemoryStorageAdapter()}
+          initialLocale="es"
+        >
+          <AuthProvider
+            authService={createAuthService()}
+            clinicAccessRepository={rig.repository}
+          >
+            <DirectDualCallerProbe />
+            <MemoryRouter initialEntries={['/settings']}>
+              <AppRoutes />
+            </MemoryRouter>
+          </AuthProvider>
+        </I18nProvider>,
+      );
+
+      expect(
+        await screen.findByRole('heading', { name: es.settings.title }),
+      ).toBeInTheDocument();
+
+      // Active daily rate shown clearly without crashing despite Invalid/Timezone
+      expect(screen.getAllByText('1 USD = Bs. 52,35').length).toBeGreaterThanOrEqual(
+        1,
+      );
+      expect(
+        screen.getByText(es.settings.dualCurrency.readOnlyActiveHint),
+      ).toBeInTheDocument();
+
+      // Zero editable dual currency controls
+      expect(
+        screen.queryByLabelText(es.settings.dualCurrency.enableLabel),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', {
+          name: es.settings.dualCurrency.saveButton,
+        }),
+      ).not.toBeInTheDocument();
+
+      await expect(invokeDualUpdateDirectly()).rejects.toThrow(
+        'Only clinic administrators can update clinic dual currency settings',
+      );
+      expect(rig.updateClinicDualCurrencyMock).not.toHaveBeenCalled();
+    },
+  );
 });
