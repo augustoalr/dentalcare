@@ -625,7 +625,8 @@ DROP TRIGGER IF EXISTS trg_clinics_05_enforce_dual_currency_defaults ON public.c
 
 -- 3. Eliminar tablas públicas y privadas en orden de dependencias FK
 --    (quote_items antes de quotes y treatments_catalog; quotes antes de patients y profiles;
---     patient_files antes de appointments; appointments antes de patients y profiles)
+--     patient_files antes de appointments; appointments antes de patients y profiles;
+--     private.clinic_quote_sequences antes de public.clinics)
 DROP TABLE IF EXISTS public.quote_items;
 DROP TABLE IF EXISTS public.quotes;
 DROP TABLE IF EXISTS public.treatments_catalog;
@@ -634,13 +635,13 @@ DROP TABLE IF EXISTS public.appointments;
 DROP TABLE IF EXISTS public.patients;
 DROP TABLE IF EXISTS public.audit_log;
 DROP TABLE IF EXISTS public.profiles;
-DROP TABLE IF EXISTS public.clinics;
 DROP TABLE IF EXISTS private.quote_item_archive_transitions;
 DROP TABLE IF EXISTS private.quote_archive_transitions;
 DROP TABLE IF EXISTS private.clinic_quote_sequences;
 DROP TABLE IF EXISTS private.appointment_archive_transitions;
 DROP TABLE IF EXISTS private.patient_file_archive_transitions;
 DROP TABLE IF EXISTS private.patient_archive_transitions;
+DROP TABLE IF EXISTS public.clinics;
 
 -- 4. Eliminar todas las funciones auxiliares y el esquema privado
 DROP FUNCTION IF EXISTS private.sync_quote_totals_from_items();

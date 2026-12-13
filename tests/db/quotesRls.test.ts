@@ -1086,4 +1086,102 @@ describe('T-10 Quotes & Quote Items Schema, Snapshots, Exact Totals Triggers, Mu
       await isolatedDb.close();
     }
   });
+
+  it('6. Executes the documented full schema rollback in supabase/README.md cleanly in an isolated PGlite (PG 17) instance and re-applies all migrations cleanly (B-01 / R-12)', async () => {
+    const isolatedDb = new PGlite();
+    try {
+      await isolatedDb.exec(`
+        DO $$ BEGIN
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN NOINHERIT; END IF;
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN NOINHERIT; END IF;
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN CREATE ROLE service_role NOLOGIN NOINHERIT BYPASSRLS; END IF;
+        END $$;
+        GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+        CREATE SCHEMA IF NOT EXISTS auth;
+        CREATE TABLE IF NOT EXISTS auth.users (id uuid PRIMARY KEY, email text UNIQUE NOT NULL);
+        CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid; $$;
+        CREATE SCHEMA IF NOT EXISTS storage;
+        CREATE TABLE IF NOT EXISTS storage.buckets (id text PRIMARY KEY, name text NOT NULL, public boolean DEFAULT false, file_size_limit bigint, allowed_mime_types text[]);
+        CREATE TABLE IF NOT EXISTS storage.objects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text REFERENCES storage.buckets(id), name text, owner uuid, metadata jsonb, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now(), UNIQUE (bucket_id, name));
+        CREATE OR REPLACE FUNCTION storage.foldername(name text) RETURNS text[] LANGUAGE plpgsql AS $$ DECLARE _parts text[]; BEGIN SELECT string_to_array(name, '/') INTO _parts; RETURN _parts[1:array_length(_parts, 1) - 1]; END $$;
+      `);
+
+      const migrationFiles = listMigrationFiles();
+      for (const filename of migrationFiles) {
+        await isolatedDb.exec(readMigrationSql(filename));
+      }
+
+      // Extract full schema rollback SQL block independently of section letter
+      const readmePath = path.resolve(process.cwd(), 'supabase', 'README.md');
+      const readme = readFileSync(readmePath, 'utf8');
+      const sectionHeaderRegex =
+        /### [A-Z]\) Revertir el esquema completo[^\r\n]*/;
+      const headerMatch = sectionHeaderRegex.exec(readme);
+      expect(headerMatch).not.toBeNull();
+      const afterHeader = readme.slice(
+        headerMatch!.index + headerMatch![0].length,
+      );
+      const nextSectionIdx = afterHeader.search(/\r?\n### /);
+      const sectionBody =
+        nextSectionIdx === -1
+          ? afterHeader
+          : afterHeader.slice(0, nextSectionIdx);
+      const sqlMatch = /```sql\r?\n([\s\S]*?)```/.exec(sectionBody);
+      expect(sqlMatch?.[1]).toBeTruthy();
+
+      await isolatedDb.exec(sqlMatch![1]!);
+
+      // Verify core tables and private schema were completely removed
+      const cleanupCheck = await isolatedDb.query<{
+        clinics_tbl: string | null;
+        quotes_tbl: string | null;
+        quote_items_tbl: string | null;
+        seq_tbl: string | null;
+        private_schema: string | null;
+      }>(
+        `SELECT
+           to_regclass('public.clinics')::text AS clinics_tbl,
+           to_regclass('public.quotes')::text AS quotes_tbl,
+           to_regclass('public.quote_items')::text AS quote_items_tbl,
+           to_regclass('private.clinic_quote_sequences')::text AS seq_tbl,
+           (SELECT nspname FROM pg_namespace WHERE nspname = 'private') AS private_schema`,
+      );
+      expect(cleanupCheck.rows[0]).toEqual({
+        clinics_tbl: null,
+        quotes_tbl: null,
+        quote_items_tbl: null,
+        seq_tbl: null,
+        private_schema: null,
+      });
+
+      // Re-apply ALL migrations from scratch to confirm clean full reconstruction
+      for (const filename of migrationFiles) {
+        await isolatedDb.exec(readMigrationSql(filename));
+      }
+
+      const rebuiltCheck = await isolatedDb.query<{
+        clinics_tbl: string | null;
+        quotes_tbl: string | null;
+        quote_items_tbl: string | null;
+        seq_tbl: string | null;
+        private_schema: string | null;
+      }>(
+        `SELECT
+           to_regclass('public.clinics')::text AS clinics_tbl,
+           to_regclass('public.quotes')::text AS quotes_tbl,
+           to_regclass('public.quote_items')::text AS quote_items_tbl,
+           to_regclass('private.clinic_quote_sequences')::text AS seq_tbl,
+           (SELECT nspname FROM pg_namespace WHERE nspname = 'private') AS private_schema`,
+      );
+      expect(rebuiltCheck.rows[0]).toEqual({
+        clinics_tbl: 'clinics',
+        quotes_tbl: 'quotes',
+        quote_items_tbl: 'quote_items',
+        seq_tbl: 'private.clinic_quote_sequences',
+        private_schema: 'private',
+      });
+    } finally {
+      await isolatedDb.close();
+    }
+  });
 });

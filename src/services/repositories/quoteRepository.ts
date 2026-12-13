@@ -563,13 +563,25 @@ export class SupabaseQuoteRepository implements IQuoteRepository {
       if (item.id && existingById.has(item.id)) {
         retainedIds.add(item.id);
         const existing = existingById.get(item.id)!;
+        const existingQuantity = parseSafeBigIntField(
+          existing.quantity,
+          'quantity',
+          QUOTE_ITEM_MIN_QUANTITY,
+          QUOTE_ITEM_MAX_QUANTITY,
+        );
+        const existingUnitPriceCents = parseSafeBigIntField(
+          existing.unit_price_cents,
+          'unit_price_cents',
+          0,
+          MAX_MONEY_AMOUNT_CENTS,
+        );
         const hasChanged =
           existing.treatment_id !== item.treatmentId ||
           existing.sort_order !== index ||
           existing.treatment_code !== item.treatmentCode ||
           existing.description !== item.description ||
-          Number(existing.quantity) !== item.quantity ||
-          Number(existing.unit_price_cents) !== item.unitPriceCents;
+          existingQuantity !== item.quantity ||
+          existingUnitPriceCents !== item.unitPriceCents;
 
         if (hasChanged) {
           toUpdate.push({
@@ -596,16 +608,26 @@ export class SupabaseQuoteRepository implements IQuoteRepository {
       }
     });
 
-    if (toInsert.length > 0) {
-      const insertRes = await this.client.from('quote_items').insert(toInsert);
-      if (insertRes.error) {
-        throw createSafeQuoteRepositoryError(
-          'Failed to add quote line items',
-          insertRes.error,
-        );
+    // 1. Soft-archive removed draft items FIRST via `{ deleted_at }` WITHOUT `.select()`
+    //    or `.delete()` so totals decrease before updates/inserts (avoids transient ceiling overflow).
+    for (const existingId of existingById.keys()) {
+      if (!retainedIds.has(existingId)) {
+        const archiveRes = await this.client
+          .from('quote_items')
+          .update({ deleted_at: new Date().toISOString() })
+          .eq('id', existingId)
+          .is('deleted_at', null);
+
+        if (archiveRes.error) {
+          throw createSafeQuoteRepositoryError(
+            'Failed to remove quote line item',
+            archiveRes.error,
+          );
+        }
       }
     }
 
+    // 2. Update modified retained items
     for (const item of toUpdate) {
       const updateRes = await this.client
         .from('quote_items')
@@ -628,21 +650,14 @@ export class SupabaseQuoteRepository implements IQuoteRepository {
       }
     }
 
-    // Soft-archive removed draft items via `{ deleted_at }` WITHOUT `.select()` or `.delete()`
-    for (const existingId of existingById.keys()) {
-      if (!retainedIds.has(existingId)) {
-        const archiveRes = await this.client
-          .from('quote_items')
-          .update({ deleted_at: new Date().toISOString() })
-          .eq('id', existingId)
-          .is('deleted_at', null);
-
-        if (archiveRes.error) {
-          throw createSafeQuoteRepositoryError(
-            'Failed to remove quote line item',
-            archiveRes.error,
-          );
-        }
+    // 3. Insert newly added items
+    if (toInsert.length > 0) {
+      const insertRes = await this.client.from('quote_items').insert(toInsert);
+      if (insertRes.error) {
+        throw createSafeQuoteRepositoryError(
+          'Failed to add quote line items',
+          insertRes.error,
+        );
       }
     }
 
