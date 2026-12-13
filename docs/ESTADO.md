@@ -1,6 +1,6 @@
 # ESTADO del proyecto — DentalCare
 
-Última actualización: 2026-12-13 17:42 GST por Manager (Cierre T-09b PR #42 `08cab32` y envío de prompt T-10 al Revisor)
+Última actualización: 2026-12-13 18:27 GST por Manager (Corrección B-01..B-03 y M-01..M-06 en prompt T-10 tras Revisor)
 Nivel de riesgo del proyecto: 3 (sube a 4 antes de pacientes reales) · Modo profesor: SÍ · Lecciones: `docs/APRENDIZAJE.md`
 
 ## Ahora mismo
@@ -23,7 +23,7 @@ Nivel de riesgo del proyecto: 3 (sube a 4 antes de pacientes reales) · Modo pro
 | T-08 Agenda + Notas + Panel del día | T-08 agenda-citas-notas | `t-08-agenda-citas-notas` | — (en serie) | #35 | ✅ Fusionada | 2026-11-28 | 2026-11-28 (`c0a12d5`) | 1 (PR) / 3 (prompt) | 6 (en prompt: B-01..B-05 + B-02b; 0 en PR) | `[DELICADA]` Revisor `APROBADO` en `1232f2cc` al 1.er intento; preview + `appointment.*` sin PII en `dentalcare-dev`: PASÓ |
 | T-09 Recordatorios WhatsApp (`wa.me`) + botón rápido Agendar cita | T-09 whatsapp-y-cita-rapida | `t-09-whatsapp-recordatorios` | — (en serie) | #38 | ✅ Fusionada | 2026-11-28 | 2026-11-28 (`bb3dfff`) | 1 (PR) | 0 | Preview + botón rápido "Agendar cita" + `wa.me` sin datos clínicos + `appointment.reminder_sent` `{}` en `dentalcare-dev`: PASÓ |
 | T-09b Modo bimoneda (USD + Bs. + tasa del día) | T-09b modo-bimoneda | `t-09b-modo-bimoneda` | — (en serie) | #42 | ✅ Fusionada | 2026-11-29 | 2026-12-13 (`08cab32`) | 1 (PR) / 2 (prompt) | 2 (en prompt: B-01/B-02; 0 en PR) | `[DELICADA]` Revisor `APROBADO` en `be02bd56` al 1.er intento; preview + 3 eventos `clinic.dual_currency_updated` en `dentalcare-dev`: PASÓ |
-| T-10 Presupuestos exactos | Revisor T-10 | `main` (prompt) | — (en serie) | — | 🔍 En revisión | 2026-12-13 | | 1 (prompt) | 0 | `[DELICADA]` Prompt `docs/prompts/T-10.md` en validación por Revisor antes de Coder (R-02) |
+| T-10 Presupuestos exactos | Revisor T-10 | `main` (prompt) | — (en serie) | — | 🔍 En revisión | 2026-12-13 | | 2 (prompt) | 3 (en prompt: B-01 `SECURITY DEFINER`, B-02 `USING`, B-03 rollback `2BP01`) | `[DELICADA]` Prompt `docs/prompts/T-10.md` corregido (B-01..B-03 + M-01..M-06), en 2.ª validación por Revisor antes de Coder (R-02) |
 | T-11 Facturación y pagos básicos | — | — | — (en serie) | — | ⏳ Pendiente | | | | | `[DELICADA]` Depende de T-10 |
 | T-12 Deploy + Sentry + Rollback | — | — | — (en serie) | — | ⏳ Pendiente | | | | | `[DELICADA]` Crea `docs/DEPLOY.md` |
 | T-13 Demo sintética + MVP v0.1.0 | — | — | — (en serie) | — | ⏳ Pendiente | | | | | `[DELICADA]` Crea `CHANGELOG.md` |
@@ -48,5 +48,5 @@ Estados: ⏳ Pendiente · 🛠️ En curso · 🔍 En revisión · 🔁 Cambios 
 - Privacidad y términos → `T-14`, obligatorio antes de admitir usuarios/pacientes reales
 
 ## Métricas (actualizar al cerrar cada tarea)
-- Lead time medio: ~2 h (11 tareas) · Bugs en producción este mes: 0 · CAMBIOS NECESARIOS del Revisor: 9
+- Lead time medio: ~2 h (11 tareas) · Bugs en producción este mes: 0 · CAMBIOS NECESARIOS del Revisor: 10
 - CI verde al primer intento: 10 / 11 · Lecciones anotadas: 12
