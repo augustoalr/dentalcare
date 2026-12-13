@@ -11,6 +11,7 @@ Este directorio es la **única fuente de verdad** del esquema SQL de DentalCare 
   - `202611270001_archive_restore_purge_rls.sql`: añade `purged_at` + restricción `patient_files_purged_requires_deleted_check` e índices parciales de archivados, trigger `BEFORE INSERT` anti-falsificación de `created_at` (`trg_patient_files_05_enforce_defaults` / `private.enforce_patient_file_defaults()`, B-01), inmutabilidad permanente tras `purged_at` incluso frente a propietario/`service_role` (B-02), lectura y restauración exclusiva de `admin` sobre pacientes y archivos archivados (`patient.restored` / `patient_file.restored` sin PII), y política `FOR DELETE` en `storage.objects` (`patient_files_storage_delete_authorized`) que habilita la liberación de espacio vía Storage API exclusivamente para `admin` sobre archivados o el propio autor dentro de los primeros 15 minutos (`patient_file.purged` sin PII).
   - `202611270002_treatments_catalog_rls.sql`: crea `public.treatments_catalog` con precios en céntimos enteros (`bigint`, `0..99999999999`), nombres bilingües (`name_en`, `name_es`), categoría y duración estándar (`5..480` min), índice único parcial por clínica y código activo (`WHERE deleted_at IS NULL`), triggers `SECURITY INVOKER` (`private.enforce_treatment_catalog_defaults()`, `private.guard_treatment_catalog_update()` con archivado y restauración puros `B-01`, `private.set_updated_at()`, `private.log_treatment_catalog_change()` con auditoría atómica de `treatment.created`/`updated`/`archived`/`restored` sin entradas vacías en no-op) y RLS multi-clínica con escritura/archivado/restauración exclusivos de `admin` (`GRANT SELECT, INSERT, UPDATE`, nunca `DELETE`).
   - `202611280001_appointments_rls.sql`: añade `UNIQUE (clinic_id, id)` en `public.profiles`, crea `public.appointments` con FKs compuestas a `public.patients (clinic_id, id)` y `public.profiles (clinic_id, id)`, duración estricta (`5 min..12 h`), enlaza `public.patient_files.appointment_id` mediante FK compuesta `(clinic_id, patient_id, appointment_id)` + índice no parcial, guarda de transición de archivado `private.appointment_archive_transitions` (PG 17 `WCO_RLS_CONFLICT_CHECK`), triggers `SECURITY INVOKER` que protegen `clinical_notes` en BD solo para `dentist`/`admin` (fail-closed `COALESCE`), normalizan `reminder_sent_at` a `now()` impidiendo borrarlo, exigen archivado/restauración puros y registran en `public.audit_log` sin PII ni datos clínicos (`appointment.created`, `status_changed`, `clinical_notes_updated`, `rescheduled`, `reminder_sent`, `archived`, `restored`), más RLS multi-clínica (`GRANT SELECT, INSERT, UPDATE`, nunca `DELETE`).
+  - `202611280002_clinic_dual_currency.sql`: añade en `public.clinics` las 4 columnas opcionales de modo bimoneda (`secondary_currency_code`, `secondary_currency_symbol`, `exchange_rate_micros bigint` con escala $10^6$, `exchange_rate_updated_at timestamptz` — cero coma flotante), la restricción `CHECK` todo-o-nada `clinics_dual_currency_consistency_check` (garantizando moneda secundaria distinta de la principal, rango `1..999999999999999` y consistencia completa de nulos) y 3 triggers `SECURITY INVOKER` dedicados (`trg_clinics_05_enforce_dual_currency_defaults`, `trg_clinics_15_guard_dual_currency` con anti-spoofing de `exchange_rate_updated_at`, y `trg_clinics_35_audit_dual_currency` que registra `clinic.dual_currency_updated` en `public.audit_log` sin alterar el contrato `T-04` de `clinic.settings_updated`).
 
 ## Cómo ejecutar la verificación de BD (`pnpm db:verify`)
 ```bash
@@ -26,7 +27,37 @@ pnpm db:verify
 
 > **Ámbito:** Este procedimiento aplica exclusivamente a entornos de **desarrollo y pruebas con datos 100% sintéticos** (Nivel de riesgo 3). Antes de admitir datos reales de pacientes (Nivel de riesgo 4), cualquier rollback en producción deberá restaurar un backup/PITR de Supabase Pro y requerirá autorización explícita del dueño del producto.
 
-### A) Revertir únicamente `202611280001_appointments_rls.sql` (`T-08`)
+### A) Revertir únicamente `202611280002_clinic_dual_currency.sql` (`T-09b`)
+
+Si necesitas revertir únicamente el modo bimoneda en desarrollo/pruebas manteniendo intactas todas las tablas, políticas y triggers de `T-02`–`T-08` (probado en PGlite / PostgreSQL 17):
+
+```sql
+BEGIN;
+
+-- 1. Eliminar primero los 3 triggers dedicados sobre public.clinics
+DROP TRIGGER IF EXISTS trg_clinics_35_audit_dual_currency ON public.clinics;
+DROP TRIGGER IF EXISTS trg_clinics_15_guard_dual_currency ON public.clinics;
+DROP TRIGGER IF EXISTS trg_clinics_05_enforce_dual_currency_defaults ON public.clinics;
+
+-- 2. Eliminar las 3 funciones privadas de T-09b
+DROP FUNCTION IF EXISTS private.log_clinic_dual_currency_change();
+DROP FUNCTION IF EXISTS private.guard_clinic_dual_currency_update();
+DROP FUNCTION IF EXISTS private.enforce_clinic_dual_currency_defaults();
+
+-- 3. Eliminar la restricción CHECK todo-o-nada y las 4 columnas opcionales de public.clinics
+ALTER TABLE public.clinics
+  DROP CONSTRAINT IF EXISTS clinics_dual_currency_consistency_check;
+
+ALTER TABLE public.clinics
+  DROP COLUMN IF EXISTS exchange_rate_updated_at,
+  DROP COLUMN IF EXISTS exchange_rate_micros,
+  DROP COLUMN IF EXISTS secondary_currency_symbol,
+  DROP COLUMN IF EXISTS secondary_currency_code;
+
+COMMIT;
+```
+
+### B) Revertir únicamente `202611280001_appointments_rls.sql` (`T-08`)
 
 Si necesitas revertir únicamente la agenda de citas y el enlace `patient_files.appointment_id` en desarrollo/pruebas manteniendo intactas todas las tablas y reglas de `T-02`–`T-07` (probado en PGlite / PostgreSQL 17):
 
@@ -66,7 +97,7 @@ DROP FUNCTION IF EXISTS private.begin_appointment_archive_transition(uuid);
 COMMIT;
 ```
 
-### B) Revertir únicamente `202611270002_treatments_catalog_rls.sql` (`T-07`)
+### C) Revertir únicamente `202611270002_treatments_catalog_rls.sql` (`T-07`)
 
 Si necesitas revertir únicamente el catálogo de tratamientos en desarrollo/pruebas manteniendo intactas todas las tablas y reglas de `T-02`–`T-06b` (probado en PGlite / PostgreSQL 17):
 
@@ -91,7 +122,7 @@ DROP FUNCTION IF EXISTS private.enforce_treatment_catalog_defaults();
 COMMIT;
 ```
 
-### C) Revertir únicamente `202611270001_archive_restore_purge_rls.sql` (`T-06b`)
+### D) Revertir únicamente `202611270001_archive_restore_purge_rls.sql` (`T-06b`)
 
 Si necesitas revertir únicamente los permisos de archivados/restauración/purga de espacio en desarrollo/pruebas manteniendo intactas todas las tablas y reglas de `T-02`–`T-06`:
 
@@ -394,7 +425,7 @@ ALTER TABLE public.patient_files
 COMMIT;
 ```
 
-### D) Revertir únicamente `202611260003_patient_files_storage_rls.sql` (`T-06`)
+### E) Revertir únicamente `202611260003_patient_files_storage_rls.sql` (`T-06`)
 
 > Requiere haber revertido antes `202611280001_appointments_rls.sql` (`T-08`, por la FK compuesta desde `public.patient_files`) y `202611270001_archive_restore_purge_rls.sql` (`T-06b`) para retirar primero la política `DELETE` de Storage y el trigger `trg_patient_files_05_enforce_defaults`.
 
@@ -434,7 +465,7 @@ DROP FUNCTION IF EXISTS private.begin_patient_file_archive_transition(uuid);
 COMMIT;
 ```
 
-### E) Revertir únicamente `202611260002_patients_rls.sql` (`T-05`)
+### F) Revertir únicamente `202611260002_patients_rls.sql` (`T-05`)
 
 > Requiere haber revertido antes `202611280001_appointments_rls.sql` (`T-08`, por `appointments_clinic_patient_fkey`) y `202611260003_patient_files_storage_rls.sql` (`T-06`, por `patient_files_clinic_patient_fkey`).
 
@@ -463,7 +494,7 @@ DROP FUNCTION IF EXISTS private.begin_patient_archive_transition(uuid);
 COMMIT;
 ```
 
-### F) Revertir únicamente `202611260001_clinic_settings_audit_trigger.sql` (`T-04`)
+### G) Revertir únicamente `202611260001_clinic_settings_audit_trigger.sql` (`T-04`)
 
 Si necesitas desactivar o revertir únicamente el trigger de auditoría de configuración de clínica manteniendo intactas las tablas y datos sintéticos:
 
@@ -476,7 +507,7 @@ DROP FUNCTION IF EXISTS private.log_clinic_settings_change();
 COMMIT;
 ```
 
-### G) Revertir el esquema completo (`202611280001` + `202611270002` + `202611270001` + `202611260003` + `202611260002` + `202611260001` + `202611250001`) en desarrollo/pruebas
+### H) Revertir el esquema completo (`202611280002` + `202611280001` + `202611270002` + `202611270001` + `202611260003` + `202611260002` + `202611260001` + `202611250001`) en desarrollo/pruebas
 
 Si necesitas revertir todo el esquema en una base de datos de desarrollo/pruebas **sin datos reales**:
 
@@ -508,6 +539,7 @@ DROP TRIGGER IF EXISTS trg_patient_files_05_enforce_defaults ON public.patient_f
 DROP TRIGGER IF EXISTS trg_patients_30_audit_archive ON public.patients;
 DROP TRIGGER IF EXISTS trg_patients_20_set_updated_at ON public.patients;
 DROP TRIGGER IF EXISTS trg_patients_10_guard_update ON public.patients;
+DROP TRIGGER IF EXISTS trg_clinics_35_audit_dual_currency ON public.clinics;
 DROP TRIGGER IF EXISTS trg_clinics_30_audit_settings ON public.clinics;
 DROP TRIGGER IF EXISTS trg_audit_log_no_truncate ON public.audit_log;
 DROP TRIGGER IF EXISTS trg_audit_log_no_mutation ON public.audit_log;
@@ -515,7 +547,9 @@ DROP TRIGGER IF EXISTS trg_audit_log_enforce_defaults ON public.audit_log;
 DROP TRIGGER IF EXISTS trg_profiles_20_set_updated_at ON public.profiles;
 DROP TRIGGER IF EXISTS trg_profiles_10_guard_update ON public.profiles;
 DROP TRIGGER IF EXISTS trg_clinics_20_set_updated_at ON public.clinics;
+DROP TRIGGER IF EXISTS trg_clinics_15_guard_dual_currency ON public.clinics;
 DROP TRIGGER IF EXISTS trg_clinics_10_guard_update ON public.clinics;
+DROP TRIGGER IF EXISTS trg_clinics_05_enforce_dual_currency_defaults ON public.clinics;
 
 -- 3. Eliminar tablas públicas y privadas en orden de dependencias FK
 --    (patient_files antes de appointments; appointments antes de patients y profiles)
@@ -551,6 +585,9 @@ DROP FUNCTION IF EXISTS private.guard_patient_update();
 DROP FUNCTION IF EXISTS private.is_patient_being_archived(uuid);
 DROP FUNCTION IF EXISTS private.end_patient_archive_transition(uuid);
 DROP FUNCTION IF EXISTS private.begin_patient_archive_transition(uuid);
+DROP FUNCTION IF EXISTS private.log_clinic_dual_currency_change();
+DROP FUNCTION IF EXISTS private.guard_clinic_dual_currency_update();
+DROP FUNCTION IF EXISTS private.enforce_clinic_dual_currency_defaults();
 DROP FUNCTION IF EXISTS private.log_clinic_settings_change();
 DROP FUNCTION IF EXISTS private.prevent_audit_log_mutation();
 DROP FUNCTION IF EXISTS private.enforce_audit_log_defaults();

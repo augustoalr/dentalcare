@@ -15,7 +15,10 @@ import {
   type AuthStatus,
 } from '@/domain/auth';
 import type { SupportedLocale } from '@/domain/locale';
-import type { ClinicSettingsInput } from '@/domain/money';
+import type {
+  ClinicSettingsInput,
+  DualCurrencyUpdateInput,
+} from '@/domain/money';
 import { useI18n } from '@/i18n';
 import {
   createDefaultAuthService,
@@ -41,6 +44,9 @@ export interface AuthContextValue {
   signOut: () => Promise<void>;
   retrySessionLoad: () => Promise<void>;
   updateClinicSettings: (input: ClinicSettingsInput) => Promise<ClinicSummary>;
+  updateClinicDualCurrency: (
+    input: DualCurrencyUpdateInput,
+  ) => Promise<ClinicSummary>;
   clearError: () => void;
   dismissLocaleSyncWarning: () => void;
 }
@@ -531,6 +537,52 @@ export function AuthProvider({
     [resolvedRepository],
   );
 
+  const updateClinicDualCurrency = useCallback(
+    async (input: DualCurrencyUpdateInput): Promise<ClinicSummary> => {
+      const activeProfile = profileRef.current;
+      const activeClinic = clinicRef.current;
+
+      if (
+        statusRef.current !== 'authenticated' ||
+        !activeProfile ||
+        !activeClinic ||
+        !resolvedRepository
+      ) {
+        throw Object.assign(
+          new Error('Clinic workspace is not authenticated'),
+          { code: 'unauthenticated' },
+        );
+      }
+
+      if (activeProfile.role !== 'admin') {
+        throw Object.assign(
+          new Error(
+            'Only clinic administrators can update clinic dual currency settings',
+          ),
+          { code: 'forbidden' },
+        );
+      }
+
+      const capturedRequestId = requestIdRef.current;
+      const updatedClinic = await resolvedRepository.updateClinicDualCurrency(
+        activeClinic.id,
+        input,
+      );
+
+      if (
+        isMountedRef.current &&
+        capturedRequestId === requestIdRef.current &&
+        statusRef.current === 'authenticated'
+      ) {
+        clinicRef.current = updatedClinic;
+        setClinic(updatedClinic);
+      }
+
+      return updatedClinic;
+    },
+    [resolvedRepository],
+  );
+
   const clearError = useCallback(() => {
     setErrorCode(null);
   }, []);
@@ -553,6 +605,7 @@ export function AuthProvider({
       signOut,
       retrySessionLoad,
       updateClinicSettings,
+      updateClinicDualCurrency,
       clearError,
       dismissLocaleSyncWarning,
     }),
@@ -569,6 +622,7 @@ export function AuthProvider({
       signOut,
       retrySessionLoad,
       updateClinicSettings,
+      updateClinicDualCurrency,
       clearError,
       dismissLocaleSyncWarning,
     ],

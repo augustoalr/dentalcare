@@ -76,6 +76,7 @@ function createAuthAndClinicRig(
       .mockResolvedValue(createSyntheticProfile(preferredLocale, role)),
     updatePreferredLocale: vi.fn().mockResolvedValue(undefined),
     updateClinicSettings: vi.fn(),
+    updateClinicDualCurrency: vi.fn(),
     appendAuditLog: vi.fn().mockResolvedValue(undefined),
   };
 

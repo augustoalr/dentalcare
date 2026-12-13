@@ -102,6 +102,7 @@ function createAuthRig(
       .mockResolvedValue(createProfile(role, preferredLocale)),
     updatePreferredLocale: vi.fn().mockResolvedValue(undefined),
     updateClinicSettings: vi.fn(),
+    updateClinicDualCurrency: vi.fn(),
     appendAuditLog: vi.fn().mockResolvedValue(undefined),
   };
 
@@ -648,5 +649,69 @@ describe('T-07 Treatments catalog UI flow (/treatments)', () => {
         selector: 'span',
       }),
     ).toBeInTheDocument();
+  });
+
+  it('5. Displays discreet secondary currency equivalent on TreatmentCard and TreatmentForm when dual currency is active, and hides it for single-currency clinics (T-09b)', async () => {
+    const user = userEvent.setup();
+    const dualClinicUsdVes: ClinicSummary = Object.freeze({
+      id: SYNTHETIC_CLINIC_AED.id,
+      name: 'Clínica Sintética Caracas USD',
+      currencyCode: 'USD',
+      currencySymbol: '$',
+      taxRateBps: 0,
+      taxLabel: 'IVA',
+      timezone: 'America/Caracas',
+      defaultLocale: 'es',
+      secondaryCurrencyCode: 'VES',
+      secondaryCurrencySymbol: 'Bs.',
+      exchangeRateMicros: 52_350_000,
+      exchangeRateUpdatedAt: '2026-11-28T10:00:00Z',
+    });
+
+    const singleRepo = createInMemoryTreatmentRepository(SEED_TREATMENTS);
+    const singleRender = renderTreatmentsRoute({
+      role: 'admin',
+      locale: 'es',
+      clinic: SYNTHETIC_CLINIC_AED,
+      treatmentRepository: singleRepo.treatmentRepository,
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Limpieza Dental' }),
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/≈/)).not.toBeInTheDocument();
+    singleRender.unmount();
+
+    const dualRepo = createInMemoryTreatmentRepository(SEED_TREATMENTS);
+    renderTreatmentsRoute({
+      role: 'admin',
+      locale: 'es',
+      clinic: dualClinicUsdVes,
+      treatmentRepository: dualRepo.treatmentRepository,
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Limpieza Dental' }),
+      ).toBeInTheDocument();
+    });
+    // $150.50 (15,050 cents) * 52.35 = 787,867.5 -> half-up 787,868 cents = Bs. 7.878,68
+    expect(screen.getByText('$150,50')).toBeInTheDocument();
+    expect(screen.getByText('≈ Bs. 7.878,68')).toBeInTheDocument();
+
+    // Open New treatment form and type 100.00 -> live preview shows ≈ Bs. 5.235,00
+    await user.click(
+      screen.getByRole('button', { name: es.treatments.newTreatmentButton }),
+    );
+    const priceInput = screen.getByLabelText(
+      es.treatments.form.priceLabel.replace('{currency}', '$'),
+    );
+    await user.type(priceInput, '100');
+
+    expect(screen.getAllByText('≈ Bs. 5.235,00').length).toBeGreaterThanOrEqual(
+      2,
+    );
   });
 });

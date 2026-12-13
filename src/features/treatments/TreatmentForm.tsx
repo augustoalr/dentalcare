@@ -4,7 +4,8 @@ import {
   bpsToPercentString,
   calculateTaxSummaryCents,
   centsToInputString,
-  formatMoney,
+  formatDualMoney,
+  getClinicDualCurrencyConfig,
   moneyStringToCents,
 } from '@/domain/money';
 import {
@@ -148,6 +149,26 @@ export function TreatmentForm({
     parsedPriceCents !== null
       ? calculateTaxSummaryCents(parsedPriceCents, clinic.taxRateBps)
       : null;
+  const dualCurrency = getClinicDualCurrencyConfig(clinic);
+  const previewBaseDual = previewTaxSummary
+    ? formatDualMoney(
+        previewTaxSummary.subtotalCents,
+        clinic,
+        dualCurrency,
+        locale,
+      )
+    : null;
+  const previewTaxDual = previewTaxSummary
+    ? formatDualMoney(previewTaxSummary.taxCents, clinic, dualCurrency, locale)
+    : null;
+  const previewTotalDual = previewTaxSummary
+    ? formatDualMoney(
+        previewTaxSummary.totalCents,
+        clinic,
+        dualCurrency,
+        locale,
+      )
+    : null;
   const clinicCurrencyDisplay = clinic.currencySymbol.trim() || clinic.currencyCode;
 
   const updateField = <K extends keyof TreatmentFormDraft>(
@@ -395,32 +416,65 @@ export function TreatmentForm({
             <p className="text-xs font-semibold text-text-primary">
               {t('treatments.form.previewTitle')}
             </p>
-            {previewTaxSummary ? (
+            {previewTaxSummary &&
+            previewBaseDual &&
+            previewTaxDual &&
+            previewTotalDual ? (
               <dl className="space-y-1 text-xs">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-baseline justify-between gap-2">
                   <dt className="text-text-secondary">
                     {t('treatments.form.previewBaseLabel')}
                   </dt>
-                  <dd className="font-medium text-text-primary tabular-nums">
-                    {formatMoney(previewTaxSummary.subtotalCents, clinic, locale)}
+                  <dd className="text-right tabular-nums">
+                    <span className="block font-medium text-text-primary">
+                      {previewBaseDual.primaryFormatted}
+                    </span>
+                    {previewBaseDual.secondaryFormatted ? (
+                      <span className="block text-text-muted">
+                        {t(
+                          'treatments.form.previewSecondaryEquivalent',
+                        ).replace('{amount}', previewBaseDual.secondaryFormatted)}
+                      </span>
+                    ) : null}
                   </dd>
                 </div>
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-baseline justify-between gap-2">
                   <dt className="text-text-secondary">
                     {t('treatments.form.previewTaxLabel')
                       .replace('{taxLabel}', clinic.taxLabel)
                       .replace('{rate}', bpsToPercentString(clinic.taxRateBps))}
                   </dt>
-                  <dd className="font-medium text-text-secondary tabular-nums">
-                    {formatMoney(previewTaxSummary.taxCents, clinic, locale)}
+                  <dd className="text-right tabular-nums">
+                    <span className="block font-medium text-text-secondary">
+                      {previewTaxDual.primaryFormatted}
+                    </span>
+                    {previewTaxDual.secondaryFormatted ? (
+                      <span className="block text-text-muted">
+                        {t(
+                          'treatments.form.previewSecondaryEquivalent',
+                        ).replace('{amount}', previewTaxDual.secondaryFormatted)}
+                      </span>
+                    ) : null}
                   </dd>
                 </div>
-                <div className="flex items-center justify-between gap-2 border-t border-border pt-1.5">
+                <div className="flex items-baseline justify-between gap-2 border-t border-border pt-1.5">
                   <dt className="font-semibold text-text-primary">
                     {t('treatments.form.previewTotalLabel')}
                   </dt>
-                  <dd className="font-bold text-primary tabular-nums">
-                    {formatMoney(previewTaxSummary.totalCents, clinic, locale)}
+                  <dd className="text-right tabular-nums">
+                    <span className="block font-bold text-primary">
+                      {previewTotalDual.primaryFormatted}
+                    </span>
+                    {previewTotalDual.secondaryFormatted ? (
+                      <span className="block font-medium text-text-muted">
+                        {t(
+                          'treatments.form.previewSecondaryEquivalent',
+                        ).replace(
+                          '{amount}',
+                          previewTotalDual.secondaryFormatted,
+                        )}
+                      </span>
+                    ) : null}
                   </dd>
                 </div>
               </dl>

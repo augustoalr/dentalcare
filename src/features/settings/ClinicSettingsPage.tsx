@@ -4,12 +4,15 @@ import { isSupportedLocale, type SupportedLocale } from '@/domain/locale';
 import {
   bpsToPercentString,
   COMMON_CLINIC_TIMEZONES,
+  getClinicDualCurrencyConfig,
   percentStringToBps,
   validateClinicSettings,
   type ClinicSettingsFieldErrors,
   type ClinicSettingsPreset,
+  type DualCurrencyConfig,
 } from '@/domain/money';
 import { useAuth } from '@/features/auth/AuthContext';
+import { ClinicDualCurrencyCard } from '@/features/settings/ClinicDualCurrencyCard';
 import {
   ReadOnlySettingsBanner,
   SettingsSavedBanner,
@@ -151,6 +154,13 @@ function ClinicSettingsWorkspace({
   );
   const [fieldErrors, setFieldErrors] =
     useState<ClinicSettingsFieldErrors | null>(null);
+  const [primaryCurrencyConflict, setPrimaryCurrencyConflict] = useState<
+    string | null
+  >(null);
+  const [dualCurrencyPreview, setDualCurrencyPreview] =
+    useState<DualCurrencyConfig | null>(() =>
+      getClinicDualCurrencyConfig(clinic),
+    );
   const [isSaving, setIsSaving] = useState(false);
   const [saveSucceeded, setSaveSucceeded] = useState(false);
   const [hasSaveError, setHasSaveError] = useState(false);
@@ -158,6 +168,14 @@ function ClinicSettingsWorkspace({
   const isDirty = hasDraftChanges(draft, clinic);
   const controlsDisabled = !isAdmin || isSaving;
   const translatedErrors = resolveFieldErrors(fieldErrors, t);
+  const effectiveCurrencyCodeError =
+    translatedErrors.currencyCode ??
+    (primaryCurrencyConflict
+      ? t('settings.validation.primaryCurrencyConflictsWithSecondary').replace(
+          '{secondary}',
+          primaryCurrencyConflict,
+        )
+      : null);
 
   const parsedPreviewBps = percentStringToBps(draft.taxRatePercent);
   const previewTaxRateBps =
@@ -168,6 +186,11 @@ function ClinicSettingsWorkspace({
     draft.currencySymbol.trim() || clinic.currencySymbol;
   const previewTaxLabel = draft.taxLabel.trim() || clinic.taxLabel;
   const previewTimezone = draft.timezone.trim() || clinic.timezone;
+  const effectivePreviewDualCurrency =
+    dualCurrencyPreview &&
+    dualCurrencyPreview.secondaryCurrencyCode !== previewCurrencyCode
+      ? dualCurrencyPreview
+      : null;
 
   const updateDraftField = <K extends keyof SettingsFormDraft>(
     key: K,
@@ -176,6 +199,9 @@ function ClinicSettingsWorkspace({
     setDraft((prev) => Object.freeze({ ...prev, [key]: value }));
     if (fieldErrors) {
       setFieldErrors(null);
+    }
+    if (primaryCurrencyConflict) {
+      setPrimaryCurrencyConflict(null);
     }
     if (saveSucceeded) {
       setSaveSucceeded(false);
@@ -202,6 +228,7 @@ function ClinicSettingsWorkspace({
       }),
     );
     setFieldErrors(null);
+    setPrimaryCurrencyConflict(null);
     setSaveSucceeded(false);
     setHasSaveError(false);
   };
@@ -209,6 +236,7 @@ function ClinicSettingsWorkspace({
   const handleResetChanges = () => {
     setDraft(createDraftFromClinic(clinic));
     setFieldErrors(null);
+    setPrimaryCurrencyConflict(null);
     setSaveSucceeded(false);
     setHasSaveError(false);
   };
@@ -233,10 +261,22 @@ function ClinicSettingsWorkspace({
 
     if (!validation.valid) {
       setFieldErrors(validation.errors);
+      setPrimaryCurrencyConflict(null);
+      return;
+    }
+
+    const activeDualCurrency = getClinicDualCurrencyConfig(clinic);
+    if (
+      activeDualCurrency &&
+      validation.value.currencyCode === activeDualCurrency.secondaryCurrencyCode
+    ) {
+      setFieldErrors(null);
+      setPrimaryCurrencyConflict(activeDualCurrency.secondaryCurrencyCode);
       return;
     }
 
     setFieldErrors(null);
+    setPrimaryCurrencyConflict(null);
     setIsSaving(true);
 
     try {
@@ -287,57 +327,58 @@ function ClinicSettingsWorkspace({
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>{t('settings.form.cardTitle')}</CardTitle>
-            <CardDescription>{t('settings.form.cardDescription')}</CardDescription>
-          </CardHeader>
+        <div className="space-y-6 lg:col-span-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>{t('settings.form.cardTitle')}</CardTitle>
+              <CardDescription>{t('settings.form.cardDescription')}</CardDescription>
+            </CardHeader>
 
-          <CardContent>
-            <form noValidate onSubmit={handleSubmit} className="space-y-5">
-              <SettingsField
-                id="clinic-name"
-                label={t('settings.form.nameLabel')}
-                errorMessage={translatedErrors.name}
-              >
-                <Input
-                  id="clinic-name"
-                  name="name"
-                  value={draft.name}
-                  placeholder={t('settings.form.namePlaceholder')}
-                  disabled={controlsDisabled}
-                  aria-invalid={translatedErrors.name !== null}
-                  aria-describedby={
-                    translatedErrors.name ? 'clinic-name-error' : undefined
-                  }
-                  onChange={(e) => updateDraftField('name', e.target.value)}
-                />
-              </SettingsField>
-
-              <div className="grid gap-4 sm:grid-cols-2">
+            <CardContent>
+              <form noValidate onSubmit={handleSubmit} className="space-y-5">
                 <SettingsField
-                  id="clinic-currency-code"
-                  label={t('settings.form.currencyCodeLabel')}
-                  hint={t('settings.form.currencyCodeHint')}
-                  errorMessage={translatedErrors.currencyCode}
+                  id="clinic-name"
+                  label={t('settings.form.nameLabel')}
+                  errorMessage={translatedErrors.name}
                 >
                   <Input
-                    id="clinic-currency-code"
-                    name="currencyCode"
-                    value={draft.currencyCode}
-                    placeholder={t('settings.form.currencyCodePlaceholder')}
+                    id="clinic-name"
+                    name="name"
+                    value={draft.name}
+                    placeholder={t('settings.form.namePlaceholder')}
                     disabled={controlsDisabled}
-                    aria-invalid={translatedErrors.currencyCode !== null}
+                    aria-invalid={translatedErrors.name !== null}
                     aria-describedby={
-                      translatedErrors.currencyCode
-                        ? 'clinic-currency-code-hint clinic-currency-code-error'
-                        : 'clinic-currency-code-hint'
+                      translatedErrors.name ? 'clinic-name-error' : undefined
                     }
-                    onChange={(e) =>
-                      updateDraftField('currencyCode', e.target.value)
-                    }
+                    onChange={(e) => updateDraftField('name', e.target.value)}
                   />
                 </SettingsField>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <SettingsField
+                    id="clinic-currency-code"
+                    label={t('settings.form.currencyCodeLabel')}
+                    hint={t('settings.form.currencyCodeHint')}
+                    errorMessage={effectiveCurrencyCodeError}
+                  >
+                    <Input
+                      id="clinic-currency-code"
+                      name="currencyCode"
+                      value={draft.currencyCode}
+                      placeholder={t('settings.form.currencyCodePlaceholder')}
+                      disabled={controlsDisabled}
+                      aria-invalid={effectiveCurrencyCodeError !== null}
+                      aria-describedby={
+                        effectiveCurrencyCodeError
+                          ? 'clinic-currency-code-hint clinic-currency-code-error'
+                          : 'clinic-currency-code-hint'
+                      }
+                      onChange={(e) =>
+                        updateDraftField('currencyCode', e.target.value)
+                      }
+                    />
+                  </SettingsField>
 
                 <SettingsField
                   id="clinic-currency-symbol"
@@ -523,6 +564,13 @@ function ClinicSettingsWorkspace({
           </CardContent>
         </Card>
 
+        <ClinicDualCurrencyCard
+          clinic={clinic}
+          isAdmin={isAdmin}
+          onDraftPreviewChange={setDualCurrencyPreview}
+        />
+        </div>
+
         <ClinicTaxPreviewCard
           currencyCode={previewCurrencyCode}
           currencySymbol={previewCurrencySymbol}
@@ -530,6 +578,7 @@ function ClinicSettingsWorkspace({
           taxLabel={previewTaxLabel}
           timezone={previewTimezone}
           defaultLocale={draft.defaultLocale}
+          dualCurrency={effectivePreviewDualCurrency}
         />
       </div>
     </section>

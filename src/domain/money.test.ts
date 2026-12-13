@@ -7,12 +7,24 @@ import {
   centsToInputString,
   CLINIC_SETTINGS_PRESETS,
   COMMON_CLINIC_TIMEZONES,
+  convertPrimaryToSecondaryCents,
+  convertSecondaryToPrimaryCents,
+  EXCHANGE_RATE_SCALE,
+  exchangeRateStringToMicros,
+  formatDualMoney,
+  formatExchangeRateDisplay,
   formatMoney,
+  getClinicDualCurrencyConfig,
+  MAX_EXCHANGE_RATE_MICROS,
   MAX_MONEY_AMOUNT_CENTS,
+  microsToExchangeRateString,
+  MIN_EXCHANGE_RATE_MICROS,
   moneyStringToCents,
   percentStringToBps,
   validateClinicSettings,
+  validateDualCurrencyInput,
   type CurrencyDisplayConfig,
+  type DualCurrencyConfig,
 } from './money';
 
 const AED_CONFIG: CurrencyDisplayConfig = Object.freeze({
@@ -445,6 +457,298 @@ describe('T-04 Pure money, tax (_bps) and multi-country clinic settings domain',
       expect(
         areClinicSettingsEqual(base, { ...base, taxRateBps: 2100 }),
       ).toBe(false);
+    });
+  });
+
+  describe('T-09b Dual currency BigInt engine (USD <-> VES and EUR <-> USD)', () => {
+    const USD_TO_VES_CONFIG: DualCurrencyConfig = Object.freeze({
+      secondaryCurrencyCode: 'VES',
+      secondaryCurrencySymbol: 'Bs.',
+      exchangeRateMicros: 52_350_000,
+      exchangeRateUpdatedAt: '2026-11-28T10:00:00Z',
+    });
+
+    it('parses valid exchange rate strings with dot or comma up to 6 decimals into exact micros', () => {
+      expect(EXCHANGE_RATE_SCALE).toBe(1_000_000);
+      expect(MIN_EXCHANGE_RATE_MICROS).toBe(1);
+      expect(MAX_EXCHANGE_RATE_MICROS).toBe(999_999_999_999_999);
+
+      expect(exchangeRateStringToMicros('52')).toBe(52_000_000);
+      expect(exchangeRateStringToMicros('52.35')).toBe(52_350_000);
+      expect(exchangeRateStringToMicros('52,3456')).toBe(52_345_600);
+      expect(exchangeRateStringToMicros('0.92')).toBe(920_000);
+      expect(exchangeRateStringToMicros('0.000001')).toBe(1);
+      expect(exchangeRateStringToMicros('00036.50')).toBe(36_500_000);
+      expect(exchangeRateStringToMicros('  1,085432  ')).toBe(1_085_432);
+      expect(exchangeRateStringToMicros('999999999.999999')).toBe(
+        MAX_EXCHANGE_RATE_MICROS,
+      );
+    });
+
+    it('rejects blank, zero, negative, >6 decimals, incomplete, multi-separator, non-numeric, or out-of-range exchange rates', () => {
+      expect(exchangeRateStringToMicros('')).toBeNull();
+      expect(exchangeRateStringToMicros('   ')).toBeNull();
+      expect(exchangeRateStringToMicros('0')).toBeNull();
+      expect(exchangeRateStringToMicros('0.000000')).toBeNull();
+      expect(exchangeRateStringToMicros('-52.35')).toBeNull();
+      expect(exchangeRateStringToMicros('+52.35')).toBeNull();
+      expect(exchangeRateStringToMicros('52.1234567')).toBeNull();
+      expect(exchangeRateStringToMicros('.5')).toBeNull();
+      expect(exchangeRateStringToMicros('5.')).toBeNull();
+      expect(exchangeRateStringToMicros('1,234.56')).toBeNull();
+      expect(exchangeRateStringToMicros('1.234,56')).toBeNull();
+      expect(exchangeRateStringToMicros('abc')).toBeNull();
+      expect(exchangeRateStringToMicros('1000000000')).toBeNull();
+      expect(exchangeRateStringToMicros('1000000000.000000')).toBeNull();
+    });
+
+    it('formats micros back to canonical decimal strings with configurable minDecimals and validates bounds', () => {
+      expect(microsToExchangeRateString(52_000_000)).toBe('52.00');
+      expect(microsToExchangeRateString(52_000_000, 0)).toBe('52');
+      expect(microsToExchangeRateString(52_345_600)).toBe('52.3456');
+      expect(microsToExchangeRateString(1)).toBe('0.000001');
+      expect(microsToExchangeRateString(920_000)).toBe('0.92');
+      expect(microsToExchangeRateString(920_000, 4)).toBe('0.9200');
+      expect(microsToExchangeRateString(MAX_EXCHANGE_RATE_MICROS)).toBe(
+        '999999999.999999',
+      );
+
+      expect(() => microsToExchangeRateString(0)).toThrow(RangeError);
+      expect(() => microsToExchangeRateString(-1)).toThrow(RangeError);
+      expect(() =>
+        microsToExchangeRateString(MAX_EXCHANGE_RATE_MICROS + 1),
+      ).toThrow(RangeError);
+      expect(() => microsToExchangeRateString(52_000_000, -1)).toThrow(
+        RangeError,
+      );
+      expect(() => microsToExchangeRateString(52_000_000, 7)).toThrow(
+        RangeError,
+      );
+    });
+
+    it('formats exchange rate display cleanly in EN and ES locales', () => {
+      expect(
+        formatExchangeRateDisplay('USD', 'Bs.', 52_350_000, 'es'),
+      ).toBe('1 USD = Bs. 52,35');
+      expect(
+        formatExchangeRateDisplay('USD', 'Bs.', 52_350_000, 'en'),
+      ).toBe('1 USD = Bs. 52.35');
+      expect(
+        formatExchangeRateDisplay('usd', 'Bs.', 52_345_600, 'es'),
+      ).toBe('1 USD = Bs. 52,3456');
+      expect(
+        formatExchangeRateDisplay('USD', 'Bs.', 1_250_500_000, 'es'),
+      ).toBe('1 USD = Bs. 1.250,50');
+      expect(
+        formatExchangeRateDisplay('USD', 'Bs.', 1_250_500_000, 'en'),
+      ).toBe('1 USD = Bs. 1,250.50');
+      expect(
+        formatExchangeRateDisplay('EUR', '$', 1_085_000, 'en'),
+      ).toBe('1 EUR = $1.085');
+    });
+
+    it('converts primary <-> secondary cents using pure BigInt with exact symmetric half-up rounding (even & odd divisors)', () => {
+      // $150.00 (15,000 cents) at 52.35 Bs./USD -> Bs. 7,852.50 (785,250 cents)
+      expect(convertPrimaryToSecondaryCents(15_000, 52_350_000)).toBe(785_250);
+      expect(convertSecondaryToPrimaryCents(785_250, 52_350_000)).toBe(15_000);
+
+      // EUR -> USD at 1.085000: €100.00 -> $108.50
+      expect(convertPrimaryToSecondaryCents(10_000, 1_085_000)).toBe(10_850);
+      expect(convertSecondaryToPrimaryCents(10_850, 1_085_000)).toBe(10_000);
+
+      // Exact half-up boundary in primary -> secondary (divisor 1_000_000 is even)
+      // 1 cent * 1_500_000 / 1_000_000 = 1.5 -> rounds half-up to 2 (and -1 -> -2)
+      expect(convertPrimaryToSecondaryCents(1, 1_500_000)).toBe(2);
+      expect(convertPrimaryToSecondaryCents(-1, 1_500_000)).toBe(-2);
+      // 1 cent * 1_499_999 / 1_000_000 = 1.499999 -> rounds down to 1
+      expect(convertPrimaryToSecondaryCents(1, 1_499_999)).toBe(1);
+      expect(convertPrimaryToSecondaryCents(-1, 1_499_999)).toBe(-1);
+
+      // Exact half-up boundary in secondary -> primary with EVEN divisor (2_000_000)
+      // 1 * 1_000_000 / 2_000_000 = 0.5 -> rounds half-up to 1 (and -1 -> -1)
+      expect(convertSecondaryToPrimaryCents(1, 2_000_000)).toBe(1);
+      expect(convertSecondaryToPrimaryCents(-1, 2_000_000)).toBe(-1);
+
+      // Exact half-up boundary in secondary -> primary with ODD divisor (3)
+      // 1 * 1_000_000 / 3 = 333,333.333... (rem 1; 1*2 < 3 -> 333,333)
+      expect(convertSecondaryToPrimaryCents(1, 3)).toBe(333_333);
+      // 2 * 1_000_000 / 3 = 666,666.666... (rem 2; 2*2 >= 3 -> 666,667)
+      expect(convertSecondaryToPrimaryCents(2, 3)).toBe(666_667);
+      expect(convertSecondaryToPrimaryCents(-2, 3)).toBe(-666_667);
+
+      // Zero and large safe amounts (999,999,999.99 * 50.00 = 49,999,999,999.50 -> safe integer)
+      expect(convertPrimaryToSecondaryCents(0, 52_350_000)).toBe(0);
+      expect(convertPrimaryToSecondaryCents(-0, 52_350_000)).toBe(0);
+      expect(convertSecondaryToPrimaryCents(0, 52_350_000)).toBe(0);
+      expect(
+        convertPrimaryToSecondaryCents(MAX_MONEY_AMOUNT_CENTS, 50_000_000),
+      ).toBe(4_999_999_999_950);
+
+      // Invalid inputs and overflow > Number.MAX_SAFE_INTEGER throw RangeError
+      expect(() => convertPrimaryToSecondaryCents(12.5, 52_350_000)).toThrow(
+        RangeError,
+      );
+      expect(() => convertPrimaryToSecondaryCents(100, 0)).toThrow(RangeError);
+      expect(() => convertSecondaryToPrimaryCents(12.5, 52_350_000)).toThrow(
+        RangeError,
+      );
+      expect(() => convertSecondaryToPrimaryCents(100, 0)).toThrow(RangeError);
+      expect(() =>
+        convertPrimaryToSecondaryCents(
+          MAX_MONEY_AMOUNT_CENTS,
+          MAX_EXCHANGE_RATE_MICROS,
+        ),
+      ).toThrow(RangeError);
+      expect(() =>
+        convertSecondaryToPrimaryCents(Number.MAX_SAFE_INTEGER, 1),
+      ).toThrow(RangeError);
+    });
+
+    it('formats dual money cleanly, omits secondary for single-currency clinics, and degrades safely on overflow (B-02)', () => {
+      const single = formatDualMoney(15_000, USD_CONFIG, null, 'es');
+      expect(Object.isFrozen(single)).toBe(true);
+      expect(single).toEqual({
+        primaryFormatted: '$150,00',
+        secondaryFormatted: null,
+        secondaryCents: null,
+      });
+
+      const dualEs = formatDualMoney(
+        15_000,
+        USD_CONFIG,
+        USD_TO_VES_CONFIG,
+        'es',
+      );
+      expect(Object.isFrozen(dualEs)).toBe(true);
+      expect(dualEs).toEqual({
+        primaryFormatted: '$150,00',
+        secondaryFormatted: 'Bs. 7.852,50',
+        secondaryCents: 785_250,
+      });
+
+      const dualEn = formatDualMoney(
+        15_000,
+        USD_CONFIG,
+        USD_TO_VES_CONFIG,
+        'en',
+      );
+      expect(dualEn).toEqual({
+        primaryFormatted: '$150.00',
+        secondaryFormatted: 'Bs. 7,852.50',
+        secondaryCents: 785_250,
+      });
+
+      // B-02 overflow resilience: valid primaryCents * valid extreme rate > MAX_SAFE_INTEGER
+      // degrades safely instead of throwing and breaking UI rendering
+      const extremeConfig: DualCurrencyConfig = Object.freeze({
+        secondaryCurrencyCode: 'VES',
+        secondaryCurrencySymbol: 'Bs.',
+        exchangeRateMicros: MAX_EXCHANGE_RATE_MICROS,
+        exchangeRateUpdatedAt: null,
+      });
+      const overflowDegraded = formatDualMoney(
+        MAX_MONEY_AMOUNT_CENTS,
+        USD_CONFIG,
+        extremeConfig,
+        'en',
+      );
+      expect(Object.isFrozen(overflowDegraded)).toBe(true);
+      expect(overflowDegraded).toEqual({
+        primaryFormatted: '$999,999,999.99',
+        secondaryFormatted: null,
+        secondaryCents: null,
+      });
+    });
+
+    it('extracts DualCurrencyConfig via getClinicDualCurrencyConfig and validates dual currency inputs including primary conflict', () => {
+      expect(getClinicDualCurrencyConfig({})).toBeNull();
+      expect(
+        getClinicDualCurrencyConfig({
+          secondaryCurrencyCode: null,
+          secondaryCurrencySymbol: null,
+          exchangeRateMicros: null,
+          exchangeRateUpdatedAt: null,
+        }),
+      ).toBeNull();
+      expect(
+        getClinicDualCurrencyConfig({
+          secondaryCurrencyCode: 'VES',
+          secondaryCurrencySymbol: 'Bs.',
+          exchangeRateMicros: null,
+        }),
+      ).toBeNull();
+
+      const extracted = getClinicDualCurrencyConfig({
+        secondaryCurrencyCode: ' ves ',
+        secondaryCurrencySymbol: ' Bs. ',
+        exchangeRateMicros: 52_350_000,
+        exchangeRateUpdatedAt: '2026-11-28T10:00:00Z',
+      });
+      expect(Object.isFrozen(extracted)).toBe(true);
+      expect(extracted).toEqual(USD_TO_VES_CONFIG);
+
+      // Validation: disabled mode always passes
+      const disabledResult = validateDualCurrencyInput(
+        {
+          enabled: false,
+          secondaryCurrencyCode: '',
+          secondaryCurrencySymbol: '',
+          exchangeRateMicros: null,
+        },
+        'USD',
+      );
+      expect(disabledResult.valid).toBe(true);
+      expect(disabledResult.value).toEqual({ enabled: false });
+
+      // Validation: enabled valid mode normalizes code & symbol
+      const validResult = validateDualCurrencyInput(
+        {
+          enabled: true,
+          secondaryCurrencyCode: ' ves ',
+          secondaryCurrencySymbol: ' Bs. ',
+          exchangeRateMicros: 52_350_000,
+        },
+        'USD',
+      );
+      expect(validResult.valid).toBe(true);
+      expect(validResult.value).toEqual({
+        enabled: true,
+        secondaryCurrencyCode: 'VES',
+        secondaryCurrencySymbol: 'Bs.',
+        exchangeRateMicros: 52_350_000,
+      });
+
+      // Validation: rejects secondary currency matching primary currency
+      const sameCurrencyResult = validateDualCurrencyInput(
+        {
+          enabled: true,
+          secondaryCurrencyCode: 'usd',
+          secondaryCurrencySymbol: '$',
+          exchangeRateMicros: 1_000_000,
+        },
+        'USD',
+      );
+      expect(sameCurrencyResult.valid).toBe(false);
+      expect(sameCurrencyResult.errors.secondaryCurrencyCode).toBe(
+        'secondary_currency_same_as_primary',
+      );
+
+      // Validation: rejects empty/invalid fields
+      const invalidResult = validateDualCurrencyInput(
+        {
+          enabled: true,
+          secondaryCurrencyCode: 'BOLIVAR',
+          secondaryCurrencySymbol: '   ',
+          exchangeRateMicros: 0,
+        },
+        'USD',
+      );
+      expect(invalidResult.valid).toBe(false);
+      expect(invalidResult.errors).toEqual({
+        secondaryCurrencyCode: 'currency_code_invalid',
+        secondaryCurrencySymbol: 'currency_symbol_required',
+        exchangeRateMicros: 'exchange_rate_invalid',
+      });
     });
   });
 });

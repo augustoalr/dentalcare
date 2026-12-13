@@ -3,8 +3,10 @@ import type { SupportedLocale } from '@/domain/locale';
 import {
   bpsToPercentString,
   calculateTaxSummaryCents,
-  formatMoney,
+  formatDualMoney,
+  formatExchangeRateDisplay,
   PREVIEW_SAMPLE_SUBTOTAL_CENTS,
+  type DualCurrencyConfig,
 } from '@/domain/money';
 import { useI18n } from '@/i18n';
 import { Badge } from '@/ui/components/ui/badge';
@@ -23,6 +25,7 @@ export interface ClinicTaxPreviewCardProps {
   readonly taxLabel: string;
   readonly timezone: string;
   readonly defaultLocale: SupportedLocale;
+  readonly dualCurrency?: DualCurrencyConfig | null;
 }
 
 export function ClinicTaxPreviewCard({
@@ -32,6 +35,7 @@ export function ClinicTaxPreviewCard({
   taxLabel,
   timezone,
   defaultLocale,
+  dualCurrency = null,
 }: ClinicTaxPreviewCardProps) {
   const { locale, t } = useI18n();
 
@@ -40,18 +44,39 @@ export function ClinicTaxPreviewCard({
     taxRateBps,
   );
   const currencyConfig = { currencyCode, currencySymbol };
-  const formattedSubtotal = formatMoney(
+  const normalizedPrimaryCode = currencyCode.trim().toUpperCase();
+  const effectiveDualCurrency =
+    dualCurrency && dualCurrency.secondaryCurrencyCode !== normalizedPrimaryCode
+      ? dualCurrency
+      : null;
+
+  const subtotalDual = formatDualMoney(
     summary.subtotalCents,
     currencyConfig,
+    effectiveDualCurrency,
     locale,
   );
-  const formattedTax = formatMoney(summary.taxCents, currencyConfig, locale);
-  const formattedTotal = formatMoney(
+  const taxDual = formatDualMoney(
+    summary.taxCents,
+    currencyConfig,
+    effectiveDualCurrency,
+    locale,
+  );
+  const totalDual = formatDualMoney(
     summary.totalCents,
     currencyConfig,
+    effectiveDualCurrency,
     locale,
   );
   const percentText = bpsToPercentString(taxRateBps);
+  const rateDisplay = effectiveDualCurrency
+    ? formatExchangeRateDisplay(
+        normalizedPrimaryCode,
+        effectiveDualCurrency.secondaryCurrencySymbol,
+        effectiveDualCurrency.exchangeRateMicros,
+        locale,
+      )
+    : null;
 
   return (
     <Card className="h-fit">
@@ -75,25 +100,57 @@ export function ClinicTaxPreviewCard({
             <span className="min-w-0 text-text-secondary break-words">
               {t('settings.preview.subtotalLabel')}
             </span>
-            <span className="shrink-0 font-medium text-text-primary">
-              {formattedSubtotal}
-            </span>
+            <div className="shrink-0 text-right">
+              <span className="block font-medium text-text-primary tabular-nums">
+                {subtotalDual.primaryFormatted}
+              </span>
+              {subtotalDual.secondaryFormatted ? (
+                <span className="block text-xs text-text-muted tabular-nums">
+                  {t('settings.preview.secondaryEquivalent').replace(
+                    '{amount}',
+                    subtotalDual.secondaryFormatted,
+                  )}
+                </span>
+              ) : null}
+            </div>
           </div>
 
           <div className="flex items-baseline justify-between gap-3 text-sm">
             <span className="min-w-0 text-text-secondary break-words">
               {taxLabel} ({percentText}%)
             </span>
-            <span className="shrink-0 font-medium text-text-primary">
-              {formattedTax}
-            </span>
+            <div className="shrink-0 text-right">
+              <span className="block font-medium text-text-primary tabular-nums">
+                {taxDual.primaryFormatted}
+              </span>
+              {taxDual.secondaryFormatted ? (
+                <span className="block text-xs text-text-muted tabular-nums">
+                  {t('settings.preview.secondaryEquivalent').replace(
+                    '{amount}',
+                    taxDual.secondaryFormatted,
+                  )}
+                </span>
+              ) : null}
+            </div>
           </div>
 
           <div className="flex items-baseline justify-between gap-3 border-t border-border pt-2.5 text-base font-semibold">
             <span className="min-w-0 text-text-primary break-words">
               {t('settings.preview.totalLabel')}
             </span>
-            <span className="shrink-0 text-primary">{formattedTotal}</span>
+            <div className="shrink-0 text-right">
+              <span className="block text-primary tabular-nums">
+                {totalDual.primaryFormatted}
+              </span>
+              {totalDual.secondaryFormatted ? (
+                <span className="block text-xs font-medium text-text-muted tabular-nums">
+                  {t('settings.preview.secondaryEquivalent').replace(
+                    '{amount}',
+                    totalDual.secondaryFormatted,
+                  )}
+                </span>
+              ) : null}
+            </div>
           </div>
         </div>
 
@@ -106,6 +163,17 @@ export function ClinicTaxPreviewCard({
               {currencyCode} ({currencySymbol})
             </dd>
           </div>
+
+          {rateDisplay ? (
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-text-muted">
+                {t('settings.preview.activeExchangeRateLabel')}
+              </dt>
+              <dd className="min-w-0 font-medium text-text-primary tabular-nums break-words text-right">
+                {rateDisplay}
+              </dd>
+            </div>
+          ) : null}
 
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-text-muted">

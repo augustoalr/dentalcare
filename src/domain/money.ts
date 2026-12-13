@@ -2,6 +2,9 @@ import { isSupportedLocale, type SupportedLocale } from '@/domain/locale';
 
 export const MAX_TAX_RATE_BPS = 10_000;
 export const MAX_MONEY_AMOUNT_CENTS = 99_999_999_999;
+export const EXCHANGE_RATE_SCALE = 1_000_000;
+export const MIN_EXCHANGE_RATE_MICROS = 1;
+export const MAX_EXCHANGE_RATE_MICROS = 999_999_999_999_999;
 export const CLINIC_NAME_MAX_LENGTH = 120;
 export const CURRENCY_SYMBOL_MAX_LENGTH = 10;
 export const TAX_LABEL_MAX_LENGTH = 20;
@@ -11,11 +14,79 @@ export const PREVIEW_SAMPLE_SUBTOTAL_CENTS = 10_000;
 const CURRENCY_CODE_PATTERN = /^[A-Z]{3}$/;
 const PERCENT_INPUT_PATTERN = /^(\d+)(?:[.,](\d{1,2}))?$/;
 const MONEY_INPUT_PATTERN = /^(\d+)(?:[.,](\d{1,2}))?$/;
+const EXCHANGE_RATE_INPUT_PATTERN = /^(\d+)(?:[.,](\d{1,6}))?$/;
 const TRAILING_ALPHANUMERIC_OR_DOT_PATTERN = /[\p{L}\p{N}.]$/u;
+const EXCHANGE_RATE_SCALE_BIGINT = BigInt(EXCHANGE_RATE_SCALE);
+const MIN_EXCHANGE_RATE_MICROS_BIGINT = BigInt(MIN_EXCHANGE_RATE_MICROS);
+const MAX_EXCHANGE_RATE_MICROS_BIGINT = BigInt(MAX_EXCHANGE_RATE_MICROS);
+const MIN_SAFE_INTEGER_BIGINT = BigInt(Number.MIN_SAFE_INTEGER);
+const MAX_SAFE_INTEGER_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
 
 export interface CurrencyDisplayConfig {
   readonly currencyCode: string;
   readonly currencySymbol: string;
+}
+
+export interface DualCurrencyConfig {
+  readonly secondaryCurrencyCode: string;
+  readonly secondaryCurrencySymbol: string;
+  readonly exchangeRateMicros: number;
+  readonly exchangeRateUpdatedAt: string | null;
+}
+
+export interface DualCurrencyClinicFields {
+  readonly secondaryCurrencyCode?: string | null;
+  readonly secondaryCurrencySymbol?: string | null;
+  readonly exchangeRateMicros?: number | null;
+  readonly exchangeRateUpdatedAt?: string | null;
+}
+
+export type DualCurrencyUpdateInput =
+  | {
+      readonly enabled: false;
+    }
+  | {
+      readonly enabled: true;
+      readonly secondaryCurrencyCode: string;
+      readonly secondaryCurrencySymbol: string;
+      readonly exchangeRateMicros: number;
+    };
+
+export interface RawDualCurrencyInput {
+  readonly enabled: boolean;
+  readonly secondaryCurrencyCode: string;
+  readonly secondaryCurrencySymbol: string;
+  readonly exchangeRateMicros: number | null;
+}
+
+export type SecondaryCurrencyCodeValidationErrorCode =
+  | CurrencyCodeValidationErrorCode
+  | 'secondary_currency_same_as_primary';
+
+export type ExchangeRateValidationErrorCode = 'exchange_rate_invalid';
+
+export interface DualCurrencyFieldErrors {
+  readonly secondaryCurrencyCode: SecondaryCurrencyCodeValidationErrorCode | null;
+  readonly secondaryCurrencySymbol: CurrencySymbolValidationErrorCode | null;
+  readonly exchangeRateMicros: ExchangeRateValidationErrorCode | null;
+}
+
+export type DualCurrencyValidationResult =
+  | {
+      readonly valid: true;
+      readonly value: DualCurrencyUpdateInput;
+      readonly errors: DualCurrencyFieldErrors;
+    }
+  | {
+      readonly valid: false;
+      readonly value: null;
+      readonly errors: DualCurrencyFieldErrors;
+    };
+
+export interface DualFormattedMoney {
+  readonly primaryFormatted: string;
+  readonly secondaryFormatted: string | null;
+  readonly secondaryCents: number | null;
 }
 
 export interface ClinicSettingsInput {
@@ -544,4 +615,393 @@ export function areClinicSettingsEqual(
     left.timezone === right.timezone &&
     left.defaultLocale === right.defaultLocale
   );
+}
+
+function assertValidExchangeRateMicros(rateMicros: number): void {
+  if (
+    !Number.isSafeInteger(rateMicros) ||
+    rateMicros < MIN_EXCHANGE_RATE_MICROS ||
+    rateMicros > MAX_EXCHANGE_RATE_MICROS
+  ) {
+    throw new RangeError(
+      `exchangeRateMicros must be a safe integer between ${MIN_EXCHANGE_RATE_MICROS} and ${MAX_EXCHANGE_RATE_MICROS}`,
+    );
+  }
+}
+
+function formatSymbolWithMagnitude(
+  symbol: string,
+  formattedMagnitude: string,
+  sign: string = '',
+): string {
+  const trimmedSymbol = symbol.trim();
+  if (trimmedSymbol.length === 0) {
+    return `${sign}${formattedMagnitude}`;
+  }
+
+  const requiresSpace = TRAILING_ALPHANUMERIC_OR_DOT_PATTERN.test(trimmedSymbol);
+  return requiresSpace
+    ? `${sign}${trimmedSymbol} ${formattedMagnitude}`
+    : `${sign}${trimmedSymbol}${formattedMagnitude}`;
+}
+
+/**
+ * Parses a human exchange rate string (`"52"`, `"52.35"`, `"52,3456"`, `"0.92"`,
+ * `"0.000001"`, `"00036.50"`) into exact integer micros (scale `10^6`) using `BigInt`
+ * with zero floating-point arithmetic. Returns `null` for blank, zero, negative,
+ * incomplete decimals (`".5"`, `"5."`), `> 6` decimals, multiple separators, letters,
+ * or values exceeding `MAX_EXCHANGE_RATE_MICROS`.
+ */
+export function exchangeRateStringToMicros(rawRate: string): number | null {
+  const trimmed = rawRate.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+
+  const match = EXCHANGE_RATE_INPUT_PATTERN.exec(trimmed);
+  if (!match) {
+    return null;
+  }
+
+  const rawWhole = match[1] ?? '';
+  const rawFrac = match[2] ?? '';
+
+  const significantWhole = rawWhole.replace(/^0+/, '') || '0';
+  const paddedFrac = rawFrac.padEnd(6, '0');
+
+  const totalMicrosBig =
+    BigInt(significantWhole) * EXCHANGE_RATE_SCALE_BIGINT + BigInt(paddedFrac);
+
+  if (
+    totalMicrosBig < MIN_EXCHANGE_RATE_MICROS_BIGINT ||
+    totalMicrosBig > MAX_EXCHANGE_RATE_MICROS_BIGINT
+  ) {
+    return null;
+  }
+
+  const result = Number(totalMicrosBig);
+  if (!Number.isSafeInteger(result)) {
+    return null;
+  }
+
+  return result;
+}
+
+/**
+ * Formats positive integer exchange rate micros (`1..MAX_EXCHANGE_RATE_MICROS`)
+ * into a canonical decimal string using pure `BigInt` division, trimming trailing
+ * zeros without dropping below `minDecimals` (`0..6`, default `2`).
+ */
+export function microsToExchangeRateString(
+  rateMicros: number,
+  minDecimals: number = 2,
+): string {
+  assertValidExchangeRateMicros(rateMicros);
+
+  if (!Number.isSafeInteger(minDecimals) || minDecimals < 0 || minDecimals > 6) {
+    throw new RangeError('minDecimals must be an integer between 0 and 6');
+  }
+
+  const rateBig = BigInt(rateMicros);
+  const wholeUnits = rateBig / EXCHANGE_RATE_SCALE_BIGINT;
+  const remainder = rateBig % EXCHANGE_RATE_SCALE_BIGINT;
+
+  let frac = remainder.toString().padStart(6, '0');
+  while (frac.length > minDecimals && frac.endsWith('0')) {
+    frac = frac.slice(0, -1);
+  }
+
+  if (frac.length === 0) {
+    return wholeUnits.toString();
+  }
+
+  return `${wholeUnits.toString()}.${frac}`;
+}
+
+/**
+ * Formats an exchange rate for display in EN or ES with localized thousand and
+ * decimal separators (e.g. `es`: `1 USD = Bs. 52,35`, `en`: `1 USD = Bs. 52.35`).
+ */
+export function formatExchangeRateDisplay(
+  primaryCurrencyCode: string,
+  secondaryCurrencySymbol: string,
+  rateMicros: number,
+  locale: SupportedLocale,
+): string {
+  const canonicalRate = microsToExchangeRateString(rateMicros, 2);
+  const [wholePart = '0', fracPart = '00'] = canonicalRate.split('.');
+
+  const thousandsSeparator = locale === 'es' ? '.' : ',';
+  const decimalSeparator = locale === 'es' ? ',' : '.';
+
+  const formattedWhole = groupThousands(wholePart, thousandsSeparator);
+  const formattedMagnitude = `${formattedWhole}${decimalSeparator}${fracPart}`;
+  const formattedSecondary = formatSymbolWithMagnitude(
+    secondaryCurrencySymbol,
+    formattedMagnitude,
+  );
+  const normalizedPrimaryCode = primaryCurrencyCode.trim().toUpperCase();
+
+  return `1 ${normalizedPrimaryCode} = ${formattedSecondary}`;
+}
+
+/**
+ * Converts integer cents in the primary currency to integer cents in the secondary
+ * currency using pure `BigInt` arithmetic and exact symmetric half-up rounding
+ * (`remainder * 2n >= 1_000_000n`). Throws `RangeError` on invalid inputs or if the
+ * result overflows `Number.MAX_SAFE_INTEGER`.
+ */
+export function convertPrimaryToSecondaryCents(
+  primaryCents: number,
+  exchangeRateMicros: number,
+): number {
+  if (!Number.isSafeInteger(primaryCents)) {
+    throw new RangeError('primaryCents must be a safe integer');
+  }
+  assertValidExchangeRateMicros(exchangeRateMicros);
+
+  if (primaryCents === 0) {
+    return 0;
+  }
+
+  const isNegative = primaryCents < 0;
+  const rawBig = BigInt(primaryCents);
+  const absPrimary = rawBig < 0n ? -rawBig : rawBig;
+
+  const numerator = absPrimary * BigInt(exchangeRateMicros);
+  const quotient = numerator / EXCHANGE_RATE_SCALE_BIGINT;
+  const remainder = numerator % EXCHANGE_RATE_SCALE_BIGINT;
+  const rounded =
+    remainder * 2n >= EXCHANGE_RATE_SCALE_BIGINT ? quotient + 1n : quotient;
+  const signed = isNegative ? -rounded : rounded;
+
+  if (signed < MIN_SAFE_INTEGER_BIGINT || signed > MAX_SAFE_INTEGER_BIGINT) {
+    throw new RangeError(
+      'Converted secondaryCents exceeds safe integer range',
+    );
+  }
+
+  const result = Number(signed);
+  return result === 0 ? 0 : result;
+}
+
+/**
+ * Converts integer cents in the secondary currency back to integer cents in the
+ * primary currency using pure `BigInt` arithmetic and exact symmetric half-up
+ * rounding (`remainder * 2n >= divisor`). Throws `RangeError` on invalid inputs or
+ * if the result overflows `Number.MAX_SAFE_INTEGER`.
+ */
+export function convertSecondaryToPrimaryCents(
+  secondaryCents: number,
+  exchangeRateMicros: number,
+): number {
+  if (!Number.isSafeInteger(secondaryCents)) {
+    throw new RangeError('secondaryCents must be a safe integer');
+  }
+  assertValidExchangeRateMicros(exchangeRateMicros);
+
+  if (secondaryCents === 0) {
+    return 0;
+  }
+
+  const isNegative = secondaryCents < 0;
+  const rawBig = BigInt(secondaryCents);
+  const absSecondary = rawBig < 0n ? -rawBig : rawBig;
+
+  const numerator = absSecondary * EXCHANGE_RATE_SCALE_BIGINT;
+  const divisor = BigInt(exchangeRateMicros);
+  const quotient = numerator / divisor;
+  const remainder = numerator % divisor;
+  const rounded = remainder * 2n >= divisor ? quotient + 1n : quotient;
+  const signed = isNegative ? -rounded : rounded;
+
+  if (signed < MIN_SAFE_INTEGER_BIGINT || signed > MAX_SAFE_INTEGER_BIGINT) {
+    throw new RangeError('Converted primaryCents exceeds safe integer range');
+  }
+
+  const result = Number(signed);
+  return result === 0 ? 0 : result;
+}
+
+/**
+ * Formats an amount in primary currency and, when dual currency is enabled, also
+ * computes and formats its secondary currency equivalent. Safely degrades to
+ * `{ primaryFormatted, secondaryFormatted: null, secondaryCents: null }` if the
+ * `primaryCents * exchangeRateMicros` product overflows `Number.MAX_SAFE_INTEGER`
+ * so UI views never crash on extreme valid rates (B-02).
+ */
+export function formatDualMoney(
+  primaryCents: number,
+  primaryConfig: CurrencyDisplayConfig,
+  dualCurrency: DualCurrencyConfig | null,
+  locale: SupportedLocale,
+): DualFormattedMoney {
+  const primaryFormatted = formatMoney(primaryCents, primaryConfig, locale);
+
+  if (dualCurrency === null) {
+    return Object.freeze({
+      primaryFormatted,
+      secondaryFormatted: null,
+      secondaryCents: null,
+    });
+  }
+
+  let secondaryCents: number;
+  try {
+    secondaryCents = convertPrimaryToSecondaryCents(
+      primaryCents,
+      dualCurrency.exchangeRateMicros,
+    );
+  } catch (error) {
+    if (error instanceof RangeError) {
+      return Object.freeze({
+        primaryFormatted,
+        secondaryFormatted: null,
+        secondaryCents: null,
+      });
+    }
+    throw error;
+  }
+
+  const secondaryFormatted = formatMoney(
+    secondaryCents,
+    {
+      currencyCode: dualCurrency.secondaryCurrencyCode,
+      currencySymbol: dualCurrency.secondaryCurrencySymbol,
+    },
+    locale,
+  );
+
+  return Object.freeze({
+    primaryFormatted,
+    secondaryFormatted,
+    secondaryCents,
+  });
+}
+
+/**
+ * Pure validation aligned 1:1 with PostgreSQL `clinics_dual_currency_consistency_check`.
+ */
+export function validateDualCurrencyInput(
+  raw: RawDualCurrencyInput,
+  primaryCurrencyCode: string,
+): DualCurrencyValidationResult {
+  const emptyErrors: DualCurrencyFieldErrors = Object.freeze({
+    secondaryCurrencyCode: null,
+    secondaryCurrencySymbol: null,
+    exchangeRateMicros: null,
+  });
+
+  if (!raw.enabled) {
+    return Object.freeze({
+      valid: true,
+      value: Object.freeze({ enabled: false }),
+      errors: emptyErrors,
+    });
+  }
+
+  const normalizedPrimaryCode = primaryCurrencyCode.trim().toUpperCase();
+  const normalizedSecondaryCode = raw.secondaryCurrencyCode.trim().toUpperCase();
+  const normalizedSecondarySymbol = raw.secondaryCurrencySymbol.trim();
+
+  let secondaryCurrencyCodeError: SecondaryCurrencyCodeValidationErrorCode | null =
+    null;
+  if (normalizedSecondaryCode.length === 0) {
+    secondaryCurrencyCodeError = 'currency_code_required';
+  } else if (!CURRENCY_CODE_PATTERN.test(normalizedSecondaryCode)) {
+    secondaryCurrencyCodeError = 'currency_code_invalid';
+  } else if (normalizedSecondaryCode === normalizedPrimaryCode) {
+    secondaryCurrencyCodeError = 'secondary_currency_same_as_primary';
+  }
+
+  let secondaryCurrencySymbolError: CurrencySymbolValidationErrorCode | null =
+    null;
+  if (normalizedSecondarySymbol.length === 0) {
+    secondaryCurrencySymbolError = 'currency_symbol_required';
+  } else if (normalizedSecondarySymbol.length > CURRENCY_SYMBOL_MAX_LENGTH) {
+    secondaryCurrencySymbolError = 'currency_symbol_too_long';
+  }
+
+  const exchangeRateMicrosError: ExchangeRateValidationErrorCode | null =
+    raw.exchangeRateMicros === null ||
+    !Number.isSafeInteger(raw.exchangeRateMicros) ||
+    raw.exchangeRateMicros < MIN_EXCHANGE_RATE_MICROS ||
+    raw.exchangeRateMicros > MAX_EXCHANGE_RATE_MICROS
+      ? 'exchange_rate_invalid'
+      : null;
+
+  const errors: DualCurrencyFieldErrors = Object.freeze({
+    secondaryCurrencyCode: secondaryCurrencyCodeError,
+    secondaryCurrencySymbol: secondaryCurrencySymbolError,
+    exchangeRateMicros: exchangeRateMicrosError,
+  });
+
+  if (
+    secondaryCurrencyCodeError !== null ||
+    secondaryCurrencySymbolError !== null ||
+    exchangeRateMicrosError !== null ||
+    raw.exchangeRateMicros === null
+  ) {
+    return Object.freeze({
+      valid: false,
+      value: null,
+      errors,
+    });
+  }
+
+  const value: DualCurrencyUpdateInput = Object.freeze({
+    enabled: true,
+    secondaryCurrencyCode: normalizedSecondaryCode,
+    secondaryCurrencySymbol: normalizedSecondarySymbol,
+    exchangeRateMicros: raw.exchangeRateMicros,
+  });
+
+  return Object.freeze({
+    valid: true,
+    value,
+    errors,
+  });
+}
+
+/**
+ * Extracts an immutable `DualCurrencyConfig` from any clinic object implementing
+ * `DualCurrencyClinicFields`, or returns `null` when dual currency is disabled
+ * or incomplete.
+ */
+export function getClinicDualCurrencyConfig(
+  clinic: DualCurrencyClinicFields,
+): DualCurrencyConfig | null {
+  if (
+    clinic.secondaryCurrencyCode === null ||
+    clinic.secondaryCurrencyCode === undefined ||
+    clinic.secondaryCurrencySymbol === null ||
+    clinic.secondaryCurrencySymbol === undefined ||
+    clinic.exchangeRateMicros === null ||
+    clinic.exchangeRateMicros === undefined
+  ) {
+    return null;
+  }
+
+  const secondaryCurrencyCode = clinic.secondaryCurrencyCode
+    .trim()
+    .toUpperCase();
+  const secondaryCurrencySymbol = clinic.secondaryCurrencySymbol.trim();
+
+  if (
+    !CURRENCY_CODE_PATTERN.test(secondaryCurrencyCode) ||
+    secondaryCurrencySymbol.length === 0 ||
+    secondaryCurrencySymbol.length > CURRENCY_SYMBOL_MAX_LENGTH ||
+    !Number.isSafeInteger(clinic.exchangeRateMicros) ||
+    clinic.exchangeRateMicros < MIN_EXCHANGE_RATE_MICROS ||
+    clinic.exchangeRateMicros > MAX_EXCHANGE_RATE_MICROS
+  ) {
+    return null;
+  }
+
+  return Object.freeze({
+    secondaryCurrencyCode,
+    secondaryCurrencySymbol,
+    exchangeRateMicros: clinic.exchangeRateMicros,
+    exchangeRateUpdatedAt: clinic.exchangeRateUpdatedAt ?? null,
+  });
 }
