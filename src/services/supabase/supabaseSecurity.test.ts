@@ -7,6 +7,7 @@ import { SupabaseAppointmentRepository } from '@/services/repositories/appointme
 import { SupabaseClinicAccessRepository } from '@/services/repositories/clinicAccessRepository';
 import { SupabasePatientFileRepository } from '@/services/repositories/patientFileRepository';
 import { SupabasePatientRepository } from '@/services/repositories/patientRepository';
+import { SupabaseQuoteRepository } from '@/services/repositories/quoteRepository';
 import {
   isDuplicateTreatmentCodeError,
   SupabaseTreatmentRepository,
@@ -1637,6 +1638,276 @@ describe('Supabase frontend wrapper security and degraded mode (R-11)', () => {
     expect(err?.message).not.toContain('Layla');
     expect(err?.message).not.toContain('Penicillin');
     expect(selectSpy.mock.calls[1]?.[0]).toContain('clinical_notes');
+  });
+
+  it('enforces server-authoritative fields, orphan cleanup, pure status/archive/restore, zero .delete(), and defensive bigint string parsing in SupabaseQuoteRepository (T-10)', async () => {
+    const sampleQuoteRow = {
+      id: 'quote-1',
+      clinic_id: 'clinic-ve',
+      patient_id: 'patient-1',
+      dentist_id: 'dentist-1',
+      quote_number: 'Q-00001',
+      status: 'draft',
+      currency_code: 'USD',
+      currency_symbol: '$',
+      tax_rate_bps: 0,
+      tax_label: 'IVA',
+      secondary_currency_code: 'VES',
+      secondary_currency_symbol: 'Bs.',
+      // Simulate PostgREST serializing ALL 6 PostgreSQL bigint columns as numeric strings
+      exchange_rate_micros: '52345600',
+      subtotal_cents: '45000',
+      tax_cents: '0',
+      total_cents: '45000',
+      valid_until: '2027-01-12',
+      notes: 'Synthetic payment terms',
+      created_at: '2026-12-13T10:00:00Z',
+      updated_at: '2026-12-13T10:00:00Z',
+      deleted_at: null,
+    };
+
+    const sampleItemRow = {
+      id: 'item-1',
+      clinic_id: 'clinic-ve',
+      quote_id: 'quote-1',
+      treatment_id: 'treat-1',
+      sort_order: 0,
+      treatment_code: 'CLEAN-01',
+      description: 'Ultrasonic cleaning',
+      quantity: 2,
+      unit_price_cents: '22500',
+      line_total_cents: '45000',
+      created_at: '2026-12-13T10:00:00Z',
+      updated_at: '2026-12-13T10:00:00Z',
+      deleted_at: null,
+    };
+
+    const quoteInsertSingleSpy = vi
+      .fn()
+      .mockResolvedValue({ data: sampleQuoteRow, error: null });
+    const quoteInsertSelectSpy = vi
+      .fn()
+      .mockReturnValue({ single: quoteInsertSingleSpy });
+    const quoteInsertSpy = vi
+      .fn()
+      .mockReturnValue({ select: quoteInsertSelectSpy });
+
+    const quoteMaybeSingleSpy = vi
+      .fn()
+      .mockResolvedValue({ data: sampleQuoteRow, error: null });
+    const quoteSelectEqSpy = vi
+      .fn()
+      .mockReturnValue({ maybeSingle: quoteMaybeSingleSpy });
+    const quoteSelectSpy = vi
+      .fn()
+      .mockReturnValue({ eq: quoteSelectEqSpy });
+
+    const statusSingleSpy = vi.fn().mockResolvedValue({
+      data: { ...sampleQuoteRow, status: 'sent' },
+      error: null,
+    });
+    const statusSelectSpy = vi.fn().mockReturnValue({ single: statusSingleSpy });
+    const archiveSelectSpy = vi.fn();
+    const restoreSelectSpy = vi.fn();
+
+    let quoteUpdateMode: 'status' | 'archive' | 'restore' = 'status';
+
+    const quoteUpdateNotSpy = vi.fn().mockImplementation(() => {
+      const promise = Promise.resolve({ data: null, error: null }) as Promise<{
+        data: null;
+        error: null;
+      }> & { select: typeof restoreSelectSpy };
+      promise.select = restoreSelectSpy;
+      return promise;
+    });
+
+    const quoteUpdateIsSpy = vi.fn().mockImplementation(() => {
+      if (quoteUpdateMode === 'archive') {
+        const promise = Promise.resolve({
+          data: null,
+          error: null,
+        }) as Promise<{ data: null; error: null }> & {
+          select: typeof archiveSelectSpy;
+        };
+        promise.select = archiveSelectSpy;
+        return promise;
+      }
+      return { select: statusSelectSpy };
+    });
+
+    const quoteUpdateEqSpy = vi.fn().mockReturnValue({
+      is: quoteUpdateIsSpy,
+      not: quoteUpdateNotSpy,
+    });
+    const quoteUpdateSpy = vi.fn().mockReturnValue({ eq: quoteUpdateEqSpy });
+    const deleteSpy = vi.fn();
+
+    const itemInsertSpy = vi.fn().mockResolvedValue({ data: null, error: null });
+    const itemOrder2Spy = vi
+      .fn()
+      .mockResolvedValue({ data: [sampleItemRow], error: null });
+    const itemOrder1Spy = vi.fn().mockReturnValue({ order: itemOrder2Spy });
+    const itemSelectIsSpy = vi.fn().mockReturnValue({ order: itemOrder1Spy });
+    const itemSelectEqSpy = vi.fn().mockReturnValue({ is: itemSelectIsSpy });
+    const itemSelectSpy = vi.fn().mockReturnValue({ eq: itemSelectEqSpy });
+
+    const fromSpy = vi.fn().mockImplementation((table: string) => {
+      if (table === 'quotes') {
+        return {
+          insert: quoteInsertSpy,
+          select: quoteSelectSpy,
+          update: quoteUpdateSpy,
+          delete: deleteSpy,
+        };
+      }
+      if (table === 'quote_items') {
+        return {
+          insert: itemInsertSpy,
+          select: itemSelectSpy,
+          delete: deleteSpy,
+        };
+      }
+      throw new Error(`Unexpected table: ${table}`);
+    });
+
+    const repo = new SupabaseQuoteRepository({
+      from: fromSpy,
+    } as unknown as DentalCareSupabaseClient);
+
+    // 1. createDraftQuoteWithItems sends ONLY allowed columns and maps all 6 bigint strings safely
+    const created = await repo.createDraftQuoteWithItems('clinic-ve', {
+      patientId: 'patient-1',
+      dentistId: 'dentist-1',
+      validUntil: '2027-01-12',
+      notes: 'Synthetic payment terms',
+      items: [
+        {
+          treatmentId: 'treat-1',
+          treatmentCode: 'CLEAN-01',
+          description: 'Ultrasonic cleaning',
+          quantity: 2,
+          unitPriceCents: 22500,
+        },
+      ],
+    });
+
+    const quoteInsertPayload = quoteInsertSpy.mock.calls[0]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(Object.keys(quoteInsertPayload).sort()).toEqual([
+      'clinic_id',
+      'dentist_id',
+      'notes',
+      'patient_id',
+      'valid_until',
+    ]);
+    expect(quoteInsertPayload).not.toHaveProperty('quote_number');
+    expect(quoteInsertPayload).not.toHaveProperty('status');
+    expect(quoteInsertPayload).not.toHaveProperty('subtotal_cents');
+    expect(quoteInsertPayload).not.toHaveProperty('tax_cents');
+    expect(quoteInsertPayload).not.toHaveProperty('total_cents');
+    expect(quoteInsertPayload).not.toHaveProperty('tax_rate_bps');
+    expect(quoteInsertPayload).not.toHaveProperty('exchange_rate_micros');
+
+    const itemInsertPayloads = itemInsertSpy.mock.calls[0]?.[0] as Record<
+      string,
+      unknown
+    >[];
+    expect(itemInsertPayloads).toHaveLength(1);
+    expect(Object.keys(itemInsertPayloads[0]!).sort()).toEqual([
+      'clinic_id',
+      'description',
+      'quantity',
+      'quote_id',
+      'sort_order',
+      'treatment_code',
+      'treatment_id',
+      'unit_price_cents',
+    ]);
+    expect(itemInsertPayloads[0]).not.toHaveProperty('line_total_cents');
+
+    expect(created.quote.subtotalCents).toBe(45000);
+    expect(created.quote.taxCents).toBe(0);
+    expect(created.quote.totalCents).toBe(45000);
+    expect(created.quote.exchangeRateMicros).toBe(52_345_600);
+    expect(created.items[0]?.unitPriceCents).toBe(22500);
+    expect(created.items[0]?.lineTotalCents).toBe(45000);
+    expect(Object.isFrozen(created)).toBe(true);
+
+    // 2. If quote_items insert fails, orphan quote header is cleanly soft-archived without masking error
+    quoteUpdateMode = 'archive';
+    itemInsertSpy.mockResolvedValueOnce({
+      data: null,
+      error: {
+        code: '42501',
+        message: 'Denied item for Tariq Sensitive Patient',
+      },
+    });
+
+    await expect(
+      repo.createDraftQuoteWithItems('clinic-ve', {
+        patientId: 'patient-1',
+        dentistId: 'dentist-1',
+        validUntil: null,
+        notes: null,
+        items: [
+          {
+            treatmentId: null,
+            treatmentCode: null,
+            description: 'Custom item',
+            quantity: 1,
+            unitPriceCents: 1000,
+          },
+        ],
+      }),
+    ).rejects.toThrow('Failed to insert quote line items (code: 42501)');
+
+    const cleanupPayload = quoteUpdateSpy.mock.calls[0]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(Object.keys(cleanupPayload)).toEqual(['deleted_at']);
+
+    // 3. updateQuoteStatus sends ONLY { status }
+    quoteUpdateMode = 'status';
+    const sentQuote = await repo.updateQuoteStatus('quote-1', 'sent');
+    const statusPayload = quoteUpdateSpy.mock.calls[1]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(Object.keys(statusPayload)).toEqual(['status']);
+    expect(statusPayload).toEqual({ status: 'sent' });
+    expect(sentQuote.status).toBe('sent');
+
+    // 4. archiveQuote and restoreQuote never chain .select() and never call .delete()
+    quoteUpdateMode = 'archive';
+    await repo.archiveQuote('quote-1');
+    const archivePayload = quoteUpdateSpy.mock.calls[2]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(Object.keys(archivePayload)).toEqual(['deleted_at']);
+    expect(archiveSelectSpy).not.toHaveBeenCalled();
+
+    quoteUpdateMode = 'restore';
+    await repo.restoreQuote('quote-1');
+    const restorePayload = quoteUpdateSpy.mock.calls[3]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(restorePayload).toEqual({ deleted_at: null });
+    expect(restoreSelectSpy).not.toHaveBeenCalled();
+    expect(deleteSpy).not.toHaveBeenCalled();
+
+    // 5. Reject malformed bigint string in any quote numeric column
+    quoteMaybeSingleSpy.mockResolvedValueOnce({
+      data: { ...sampleQuoteRow, total_cents: '450.50' },
+      error: null,
+    });
+    await expect(repo.getQuoteWithItems('quote-1')).rejects.toThrow(
+      /total_cents/,
+    );
   });
 
   it('never calls getPublicUrl anywhere in src/ (private Storage signed URLs only)', () => {

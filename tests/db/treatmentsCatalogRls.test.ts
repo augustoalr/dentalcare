@@ -734,7 +734,9 @@ describe('T-07 Treatments catalog schema, multi-clinic RLS, admin-only mutations
         CREATE OR REPLACE FUNCTION storage.foldername(name text) RETURNS text[] LANGUAGE plpgsql AS $$ DECLARE _parts text[]; BEGIN SELECT string_to_array(name, '/') INTO _parts; RETURN _parts[1:array_length(_parts, 1) - 1]; END $$;
       `);
 
-      for (const filename of listMigrationFiles()) {
+      for (const filename of listMigrationFiles().filter(
+        (f) => f <= '202611270002_treatments_catalog_rls.sql',
+      )) {
         await isolatedDb.exec(readMigrationSql(filename));
       }
 

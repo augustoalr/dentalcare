@@ -7,6 +7,9 @@ import { PatientDetailPage } from '@/features/patients/PatientDetailPage';
 import { PatientFileRepositoryProvider } from '@/features/patients/PatientFileRepositoryContext';
 import { PatientRepositoryProvider } from '@/features/patients/PatientRepositoryContext';
 import { PatientsPage } from '@/features/patients/PatientsPage';
+import { QuoteDetailPage } from '@/features/quotes/QuoteDetailPage';
+import { QuoteRepositoryProvider } from '@/features/quotes/QuoteRepositoryContext';
+import { QuotesPage } from '@/features/quotes/QuotesPage';
 import { AppointmentRepositoryProvider } from '@/features/schedule/AppointmentRepositoryContext';
 import { SchedulePage } from '@/features/schedule/SchedulePage';
 import { WhatsAppServiceProvider } from '@/features/schedule/WhatsAppServiceContext';
@@ -20,6 +23,7 @@ import type { IImageOptimizer } from '@/services/media/imageOptimizer';
 import type { IAppointmentRepository } from '@/services/repositories/appointmentRepository';
 import type { IPatientFileRepository } from '@/services/repositories/patientFileRepository';
 import type { IPatientRepository } from '@/services/repositories/patientRepository';
+import type { IQuoteRepository } from '@/services/repositories/quoteRepository';
 import type { ITreatmentRepository } from '@/services/repositories/treatmentRepository';
 import type { IWhatsAppService } from '@/services/whatsapp/whatsappService';
 
@@ -28,6 +32,7 @@ export interface AppRoutesProps {
   readonly patientFileRepository?: IPatientFileRepository | null;
   readonly treatmentRepository?: ITreatmentRepository | null;
   readonly appointmentRepository?: IAppointmentRepository | null;
+  readonly quoteRepository?: IQuoteRepository | null;
   readonly whatsappService?: IWhatsAppService;
   readonly imageOptimizer?: IImageOptimizer;
 }
@@ -37,6 +42,7 @@ export function AppRoutes({
   patientFileRepository,
   treatmentRepository,
   appointmentRepository,
+  quoteRepository,
   whatsappService,
   imageOptimizer,
 }: AppRoutesProps = {}) {
@@ -47,50 +53,58 @@ export function AppRoutes({
       <PatientFileRepositoryProvider repository={patientFileRepository}>
         <TreatmentRepositoryProvider repository={treatmentRepository}>
           <AppointmentRepositoryProvider repository={appointmentRepository}>
-            <WhatsAppServiceProvider service={whatsappService}>
-              <Routes>
-                <Route path="/login" element={<LoginPage />} />
-                <Route
-                  element={
-                    <ProtectedRoute>
-                      <ClinicShell />
-                    </ProtectedRoute>
-                  }
-                >
+            <QuoteRepositoryProvider repository={quoteRepository}>
+              <WhatsAppServiceProvider service={whatsappService}>
+                <Routes>
+                  <Route path="/login" element={<LoginPage />} />
                   <Route
-                    index
-                    element={<Navigate to={DEFAULT_AUTHENTICATED_PATH} replace />}
-                  />
-                  {navItems.map((item) => (
+                    element={
+                      <ProtectedRoute>
+                        <ClinicShell />
+                      </ProtectedRoute>
+                    }
+                  >
                     <Route
-                      key={item.id}
-                      path={item.path}
-                      element={
-                        item.id === 'schedule' ? (
-                          <SchedulePage />
-                        ) : item.id === 'patients' ? (
-                          <PatientsPage />
-                        ) : item.id === 'treatments' ? (
-                          <TreatmentsPage />
-                        ) : item.id === 'settings' ? (
-                          <ClinicSettingsPage />
-                        ) : (
-                          <SectionPlaceholderPage sectionId={item.id} />
-                        )
-                      }
+                      index
+                      element={<Navigate to={DEFAULT_AUTHENTICATED_PATH} replace />}
                     />
-                  ))}
-                  <Route
-                    path="/patients/:patientId"
-                    element={<PatientDetailPage imageOptimizer={imageOptimizer} />}
-                  />
-                  <Route
-                    path="*"
-                    element={<Navigate to={DEFAULT_AUTHENTICATED_PATH} replace />}
-                  />
-                </Route>
-              </Routes>
-            </WhatsAppServiceProvider>
+                    {navItems.map((item) => (
+                      <Route
+                        key={item.id}
+                        path={item.path}
+                        element={
+                          item.id === 'schedule' ? (
+                            <SchedulePage />
+                          ) : item.id === 'patients' ? (
+                            <PatientsPage />
+                          ) : item.id === 'treatments' ? (
+                            <TreatmentsPage />
+                          ) : item.id === 'quotes' ? (
+                            <QuotesPage />
+                          ) : item.id === 'settings' ? (
+                            <ClinicSettingsPage />
+                          ) : (
+                            <SectionPlaceholderPage sectionId={item.id} />
+                          )
+                        }
+                      />
+                    ))}
+                    <Route
+                      path="/patients/:patientId"
+                      element={<PatientDetailPage imageOptimizer={imageOptimizer} />}
+                    />
+                    <Route
+                      path="/quotes/:quoteId"
+                      element={<QuoteDetailPage />}
+                    />
+                    <Route
+                      path="*"
+                      element={<Navigate to={DEFAULT_AUTHENTICATED_PATH} replace />}
+                    />
+                  </Route>
+                </Routes>
+              </WhatsAppServiceProvider>
+            </QuoteRepositoryProvider>
           </AppointmentRepositoryProvider>
         </TreatmentRepositoryProvider>
       </PatientFileRepositoryProvider>

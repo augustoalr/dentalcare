@@ -37,7 +37,7 @@ export function MobileNavDrawer({ isOpen, onClose }: MobileNavDrawerProps) {
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex lg:hidden">
+    <div className="fixed inset-0 z-40 flex lg:hidden print:hidden">
       <div
         className="fixed inset-0 bg-text-primary/40"
         aria-hidden="true"
