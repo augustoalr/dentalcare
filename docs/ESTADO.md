@@ -1,12 +1,12 @@
 # ESTADO del proyecto — DentalCare
 
-Última actualización: 2026-12-13 18:50 GST por Manager (Prompt T-10 APTO en 83c579f; inicio Coder T-10)
+Última actualización: 2026-12-14 11:15 GST por Manager (Cierre T-10 PR #46 fusionado en 6d2d56d; prompt T-11 enviado a Revisor)
 Nivel de riesgo del proyecto: 3 (sube a 4 antes de pacientes reales) · Modo profesor: SÍ · Lecciones: `docs/APRENDIZAJE.md`
 
 ## Ahora mismo
-- En curso: `T-10` — Presupuestos (`quotes` + `quote_items`) con Cálculo Exacto (`[DELICADA]`, prompt `APTO` en `83c579f`, Coder en rama `t-10-presupuestos-exactos`)
-- Bloqueado por el humano: Ninguno (`dentalcare-dev` tiene migraciones `T-02`–`T-09b` aplicadas + cuentas sintéticas listas)
-- Próxima tarea propuesta: `T-11` — Facturación y Pagos Básicos (`invoices`, `invoice_items`, `payments`, `[DELICADA]`, tras fusionar `T-10`)
+- En curso: `T-11` — Facturación y Pagos Básicos (`invoices`, `invoice_items`, `payments`, `[DELICADA]`, prompt `docs/prompts/T-11.md` en revisión por `Revisor T-11` antes de entregarse al Coder, R-02)
+- Bloqueado por el humano: Ninguno (`dentalcare-dev` tiene migraciones `T-02`–`T-10` aplicadas + cuentas sintéticas listas)
+- Próxima tarea propuesta: `T-12` — Documentación de Despliegue (`docs/DEPLOY.md`), Sentry y Rollback (`[DELICADA]`, tras fusionar `T-11`)
 
 ## Tabla de tareas
 
@@ -23,8 +23,8 @@ Nivel de riesgo del proyecto: 3 (sube a 4 antes de pacientes reales) · Modo pro
 | T-08 Agenda + Notas + Panel del día | T-08 agenda-citas-notas | `t-08-agenda-citas-notas` | — (en serie) | #35 | ✅ Fusionada | 2026-11-28 | 2026-11-28 (`c0a12d5`) | 1 (PR) / 3 (prompt) | 6 (en prompt: B-01..B-05 + B-02b; 0 en PR) | `[DELICADA]` Revisor `APROBADO` en `1232f2cc` al 1.er intento; preview + `appointment.*` sin PII en `dentalcare-dev`: PASÓ |
 | T-09 Recordatorios WhatsApp (`wa.me`) + botón rápido Agendar cita | T-09 whatsapp-y-cita-rapida | `t-09-whatsapp-recordatorios` | — (en serie) | #38 | ✅ Fusionada | 2026-11-28 | 2026-11-28 (`bb3dfff`) | 1 (PR) | 0 | Preview + botón rápido "Agendar cita" + `wa.me` sin datos clínicos + `appointment.reminder_sent` `{}` en `dentalcare-dev`: PASÓ |
 | T-09b Modo bimoneda (USD + Bs. + tasa del día) | T-09b modo-bimoneda | `t-09b-modo-bimoneda` | — (en serie) | #42 | ✅ Fusionada | 2026-11-29 | 2026-12-13 (`08cab32`) | 1 (PR) / 2 (prompt) | 2 (en prompt: B-01/B-02; 0 en PR) | `[DELICADA]` Revisor `APROBADO` en `be02bd56` al 1.er intento; preview + 3 eventos `clinic.dual_currency_updated` en `dentalcare-dev`: PASÓ |
-| T-10 Presupuestos exactos | T-10 presupuestos-exactos | `t-10-presupuestos-exactos` | — (en serie) | — | 🛠️ En curso | 2026-12-13 | | 2 (prompt) | 3 (en prompt: B-01 `SECURITY DEFINER`, B-02 `USING`, B-03 rollback `2BP01`) | `[DELICADA]` Prompt `docs/prompts/T-10.md` `APTO` (`83c579f`, R-02); Coder en desarrollo |
-| T-11 Facturación y pagos básicos | — | — | — (en serie) | — | ⏳ Pendiente | | | | | `[DELICADA]` Depende de T-10 |
+| T-10 Presupuestos exactos | T-10 presupuestos-exactos | `t-10-presupuestos-exactos` | — (en serie) | #46 | ✅ Fusionada | 2026-12-13 | 2026-12-14 (`6d2d56d`) | 2 (PR) / 2 (prompt) | 4 (3 en prompt: B-01..B-03; 1 en PR: B-01 orden rollback completo) | `[DELICADA]` Revisor `APROBADO` en `1e4083e7`; preview + 5 eventos `quote.*` sin PII en `dentalcare-dev`: PASÓ |
+| T-11 Facturación y pagos básicos | Revisor T-11 | `main` (prompt) | — (en serie) | — | 🔍 En revisión | 2026-12-14 | | 1 (prompt) | 0 | `[DELICADA]` Prompt `docs/prompts/T-11.md` en validación por Revisor antes de Coder (R-02) |
 | T-12 Deploy + Sentry + Rollback | — | — | — (en serie) | — | ⏳ Pendiente | | | | | `[DELICADA]` Crea `docs/DEPLOY.md` |
 | T-13 Demo sintética + MVP v0.1.0 | — | — | — (en serie) | — | ⏳ Pendiente | | | | | `[DELICADA]` Crea `CHANGELOG.md` |
 | T-14 Privacidad + Paso a Nivel 4 | — | — | — (en serie) | — | ⏳ Pendiente | | | | | `[DELICADA]` Obligatorio antes de pacientes reales |
@@ -35,8 +35,8 @@ Estados: ⏳ Pendiente · 🛠️ En curso · 🔍 En revisión · 🔁 Cambios 
 - [x] Crear repo GitHub, subir archivos base y activar protección de `main` con check `"verify"`
 - [x] Abrir conversación nueva `"Manager"` en Fase E
 - [x] Previews automáticos de Vercel conectados y verificados en PR #3 (`T-01`), PR #10 (`T-03`) y PR #13 (`T-04`)
-- [x] Variables públicas de Supabase configuradas en Vercel + migraciones `T-02`–`T-09b` (bucket privado `patient-files`, purga controlada, catálogo de tratamientos, agenda de citas y modo bimoneda) y cuentas sintéticas (`admin`/`dentist`) aplicadas en `dentalcare-dev`
-- [x] Preview unificado en Vercel (`tico17`) verificado en PR #26, PR #30, PR #35, PR #38 y PR #42
+- [x] Variables públicas de Supabase configuradas en Vercel + migraciones `T-02`–`T-10` (bucket privado `patient-files`, purga controlada, catálogo de tratamientos, agenda de citas, modo bimoneda y presupuestos exactos) y cuentas sintéticas (`admin`/`dentist`) aplicadas en `dentalcare-dev`
+- [x] Preview unificado en Vercel (`tico17`) verificado en PR #26, PR #30, PR #35, PR #38, PR #42 y PR #46
 - [ ] Configurar cuenta gratuita de Sentry antes de `T-12`
 
 ## Problemas abiertos conocidos
@@ -48,5 +48,5 @@ Estados: ⏳ Pendiente · 🛠️ En curso · 🔍 En revisión · 🔁 Cambios 
 - Privacidad y términos → `T-14`, obligatorio antes de admitir usuarios/pacientes reales
 
 ## Métricas (actualizar al cerrar cada tarea)
-- Lead time medio: ~2 h (11 tareas) · Bugs en producción este mes: 0 · CAMBIOS NECESARIOS del Revisor: 10
-- CI verde al primer intento: 10 / 11 · Lecciones anotadas: 12
+- Lead time medio: ~2 h (12 tareas) · Bugs en producción este mes: 0 · CAMBIOS NECESARIOS del Revisor: 11
+- CI verde al primer intento: 11 / 12 · Lecciones anotadas: 13
