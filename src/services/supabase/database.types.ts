@@ -1,6 +1,7 @@
 import type { AppointmentStatus } from '@/domain/appointments';
 import type { SupportedLocale } from '@/domain/locale';
 import type { AllowedPatientFileMimeType } from '@/domain/patientFiles';
+import type { QuoteStatus } from '@/domain/quotes';
 import type { TreatmentCategory } from '@/domain/treatments';
 
 export type Json =
@@ -261,6 +262,118 @@ export type AppointmentUpdate = {
   deleted_at?: string | null;
 };
 
+export type QuoteRow = {
+  id: string;
+  clinic_id: string;
+  patient_id: string;
+  dentist_id: string;
+  quote_number: string;
+  status: string;
+  currency_code: string;
+  currency_symbol: string;
+  tax_rate_bps: number;
+  tax_label: string;
+  secondary_currency_code: string | null;
+  secondary_currency_symbol: string | null;
+  exchange_rate_micros: number | null;
+  subtotal_cents: number;
+  tax_cents: number;
+  total_cents: number;
+  valid_until: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+};
+
+export type QuoteInsert = {
+  id?: string;
+  clinic_id: string;
+  patient_id: string;
+  dentist_id: string;
+  quote_number?: string;
+  status?: QuoteStatus;
+  currency_code?: string;
+  currency_symbol?: string;
+  tax_rate_bps?: number;
+  tax_label?: string;
+  secondary_currency_code?: string | null;
+  secondary_currency_symbol?: string | null;
+  exchange_rate_micros?: number | null;
+  subtotal_cents?: number;
+  tax_cents?: number;
+  total_cents?: number;
+  valid_until?: string | null;
+  notes?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+};
+
+export type QuoteUpdate = {
+  dentist_id?: string;
+  quote_number?: string;
+  status?: QuoteStatus;
+  currency_code?: string;
+  currency_symbol?: string;
+  tax_rate_bps?: number;
+  tax_label?: string;
+  secondary_currency_code?: string | null;
+  secondary_currency_symbol?: string | null;
+  exchange_rate_micros?: number | null;
+  subtotal_cents?: number;
+  tax_cents?: number;
+  total_cents?: number;
+  valid_until?: string | null;
+  notes?: string | null;
+  updated_at?: string;
+  deleted_at?: string | null;
+};
+
+export type QuoteItemRow = {
+  id: string;
+  clinic_id: string;
+  quote_id: string;
+  treatment_id: string | null;
+  sort_order: number;
+  treatment_code: string | null;
+  description: string;
+  quantity: number;
+  unit_price_cents: number;
+  line_total_cents: number;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+};
+
+export type QuoteItemInsert = {
+  id?: string;
+  clinic_id: string;
+  quote_id: string;
+  treatment_id?: string | null;
+  sort_order?: number;
+  treatment_code?: string | null;
+  description: string;
+  quantity: number;
+  unit_price_cents: number;
+  line_total_cents?: number;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+};
+
+export type QuoteItemUpdate = {
+  treatment_id?: string | null;
+  sort_order?: number;
+  treatment_code?: string | null;
+  description?: string;
+  quantity?: number;
+  unit_price_cents?: number;
+  line_total_cents?: number;
+  updated_at?: string;
+  deleted_at?: string | null;
+};
+
 export type AuditLogRow = {
   id: string;
   clinic_id: string;
@@ -387,6 +500,62 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: 'clinics';
             referencedColumns: ['id'];
+          },
+        ];
+      };
+      quotes: {
+        Row: QuoteRow;
+        Insert: QuoteInsert;
+        Update: QuoteUpdate;
+        Relationships: [
+          {
+            foreignKeyName: 'quotes_clinic_id_fkey';
+            columns: ['clinic_id'];
+            isOneToOne: false;
+            referencedRelation: 'clinics';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'quotes_clinic_patient_fkey';
+            columns: ['clinic_id', 'patient_id'];
+            isOneToOne: false;
+            referencedRelation: 'patients';
+            referencedColumns: ['clinic_id', 'id'];
+          },
+          {
+            foreignKeyName: 'quotes_clinic_dentist_fkey';
+            columns: ['clinic_id', 'dentist_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['clinic_id', 'id'];
+          },
+        ];
+      };
+      quote_items: {
+        Row: QuoteItemRow;
+        Insert: QuoteItemInsert;
+        Update: QuoteItemUpdate;
+        Relationships: [
+          {
+            foreignKeyName: 'quote_items_clinic_id_fkey';
+            columns: ['clinic_id'];
+            isOneToOne: false;
+            referencedRelation: 'clinics';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'quote_items_clinic_quote_fkey';
+            columns: ['clinic_id', 'quote_id'];
+            isOneToOne: false;
+            referencedRelation: 'quotes';
+            referencedColumns: ['clinic_id', 'id'];
+          },
+          {
+            foreignKeyName: 'quote_items_clinic_treatment_fkey';
+            columns: ['clinic_id', 'treatment_id'];
+            isOneToOne: false;
+            referencedRelation: 'treatments_catalog';
+            referencedColumns: ['clinic_id', 'id'];
           },
         ];
       };

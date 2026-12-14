@@ -31,7 +31,7 @@ export function ClinicHeader({
   const roleLabel = t(getRoleLabelKey(profile.role));
 
   return (
-    <header className="border-b border-border bg-surface-card">
+    <header className="border-b border-border bg-surface-card print:hidden">
       <div className="flex flex-col gap-3 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 items-center gap-3">
           <Button

@@ -5,6 +5,7 @@ import {
   Calendar,
   CalendarPlus,
   CheckCircle2,
+  FilePlus2,
   FileText,
   Mail,
   Pencil,
@@ -23,12 +24,14 @@ import { PatientAppointmentsSection } from '@/features/patients/PatientAppointme
 import { PatientArchiveConfirmPanel } from '@/features/patients/PatientArchiveConfirmPanel';
 import { PatientFilesSection } from '@/features/patients/PatientFilesSection';
 import { PatientForm } from '@/features/patients/PatientForm';
+import { PatientQuotesSection } from '@/features/patients/PatientQuotesSection';
 import { usePatientRepository } from '@/features/patients/PatientRepositoryContext';
 import { useI18n } from '@/i18n';
 import type { IImageOptimizer } from '@/services/media/imageOptimizer';
 import type { IAppointmentRepository } from '@/services/repositories/appointmentRepository';
 import type { IPatientFileRepository } from '@/services/repositories/patientFileRepository';
 import type { IPatientRepository } from '@/services/repositories/patientRepository';
+import type { IQuoteRepository } from '@/services/repositories/quoteRepository';
 import { EmptyState } from '@/ui/components/states/EmptyState';
 import { ErrorState } from '@/ui/components/states/ErrorState';
 import { LoadingState } from '@/ui/components/states/LoadingState';
@@ -46,6 +49,7 @@ export interface PatientDetailPageProps {
   readonly patientRepository?: IPatientRepository | null;
   readonly patientFileRepository?: IPatientFileRepository | null;
   readonly appointmentRepository?: IAppointmentRepository | null;
+  readonly quoteRepository?: IQuoteRepository | null;
   readonly imageOptimizer?: IImageOptimizer;
 }
 
@@ -53,6 +57,7 @@ export function PatientDetailPage({
   patientRepository,
   patientFileRepository,
   appointmentRepository,
+  quoteRepository,
   imageOptimizer,
 }: PatientDetailPageProps) {
   const { patientId } = useParams<{ patientId: string }>();
@@ -271,6 +276,14 @@ export function PatientDetailPage({
             <span>{t('patients.quickScheduleButton')}</span>
           </Link>
 
+          <Link
+            to={`/quotes?newQuote=1&patientId=${encodeURIComponent(patient.id)}`}
+            className="inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-border bg-surface-card px-3 text-sm font-medium text-text-primary transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
+            <FilePlus2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t('patients.quickQuoteButton')}</span>
+          </Link>
+
           {!isEditing ? (
             <Button
               type="button"
@@ -423,6 +436,12 @@ export function PatientDetailPage({
         clinicId={clinic.id}
         patientId={patient.id}
         appointmentRepository={appointmentRepository}
+      />
+
+      <PatientQuotesSection
+        clinicId={clinic.id}
+        patientId={patient.id}
+        quoteRepository={quoteRepository}
       />
     </section>
   );

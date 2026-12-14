@@ -547,7 +547,9 @@ describe('T-09b Clinic dual currency RLS, CHECK constraints, timestamp anti-spoo
         CREATE OR REPLACE FUNCTION storage.foldername(name text) RETURNS text[] LANGUAGE plpgsql AS $$ DECLARE _parts text[]; BEGIN SELECT string_to_array(name, '/') INTO _parts; RETURN _parts[1:array_length(_parts, 1) - 1]; END $$;
       `);
 
-      for (const filename of listMigrationFiles()) {
+      for (const filename of listMigrationFiles().filter(
+        (f) => f <= '202611280002_clinic_dual_currency.sql',
+      )) {
         await isolatedDb.exec(readMigrationSql(filename));
       }
 
