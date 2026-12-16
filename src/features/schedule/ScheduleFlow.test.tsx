@@ -548,7 +548,7 @@ describe('T-08 Schedule, Daily Summary Panel & Clinical Notes UI Flow', () => {
       patientRepository,
     });
 
-    await screen.findByText('Layla Synthetic Al Mansoor');
+    await screen.findAllByText('Layla Synthetic Al Mansoor');
 
     await user.click(
       screen.getByRole('button', { name: en.schedule.newAppointmentButton }),
@@ -614,7 +614,7 @@ describe('T-08 Schedule, Daily Summary Panel & Clinical Notes UI Flow', () => {
       patientRepository,
     });
 
-    await screen.findByText('Layla Synthetic Al Mansoor');
+    await screen.findAllByText('Layla Synthetic Al Mansoor');
 
     // Quick status change
     const statusSelect = screen.getByLabelText(
@@ -686,7 +686,7 @@ describe('T-08 Schedule, Daily Summary Panel & Clinical Notes UI Flow', () => {
       patientRepository: dentistRepos.patientRepository,
     });
 
-    await screen.findByText('Layla Synthetic Al Mansoor');
+    await screen.findAllByText('Layla Synthetic Al Mansoor');
 
     const notesButtons = screen.getAllByRole('button', {
       name: en.schedule.card.clinicalNotesButton,
@@ -716,7 +716,7 @@ describe('T-08 Schedule, Daily Summary Panel & Clinical Notes UI Flow', () => {
       patientRepository: recRepos.patientRepository,
     });
 
-    await screen.findByText('Layla Synthetic Al Mansoor');
+    await screen.findAllByText('Layla Synthetic Al Mansoor');
 
     expect(
       screen.queryByRole('button', {
@@ -976,7 +976,7 @@ describe('T-08 Schedule, Daily Summary Panel & Clinical Notes UI Flow', () => {
       patientRepository,
     });
 
-    await screen.findByText('Nadia Synthetic NoPhone');
+    await screen.findAllByText('Nadia Synthetic NoPhone');
 
     const waButtons = screen.getAllByRole('button', {
       name: en.schedule.reminder.sendButton,
