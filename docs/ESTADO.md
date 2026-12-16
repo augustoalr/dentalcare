@@ -1,10 +1,10 @@
 # ESTADO del proyecto — DentalCare
 
-Última actualización: 2026-12-14 11:15 GST por Manager (Cierre T-10 PR #46 fusionado en 6d2d56d; prompt T-11 enviado a Revisor)
+Última actualización: 2026-12-16 09:40 GST por Manager (Prompt T-11 APTO al 1.er intento en 28d7ece; inicio Coder T-11)
 Nivel de riesgo del proyecto: 3 (sube a 4 antes de pacientes reales) · Modo profesor: SÍ · Lecciones: `docs/APRENDIZAJE.md`
 
 ## Ahora mismo
-- En curso: `T-11` — Facturación y Pagos Básicos (`invoices`, `invoice_items`, `payments`, `[DELICADA]`, prompt `docs/prompts/T-11.md` en revisión por `Revisor T-11` antes de entregarse al Coder, R-02)
+- En curso: `T-11` — Facturación y Pagos Básicos (`invoices`, `invoice_items`, `payments`, `[DELICADA]`, prompt `APTO` al 1.er intento en `28d7ece`, Coder en rama `t-11-facturacion-pagos`)
 - Bloqueado por el humano: Ninguno (`dentalcare-dev` tiene migraciones `T-02`–`T-10` aplicadas + cuentas sintéticas listas)
 - Próxima tarea propuesta: `T-12` — Documentación de Despliegue (`docs/DEPLOY.md`), Sentry y Rollback (`[DELICADA]`, tras fusionar `T-11`)
 
@@ -24,7 +24,7 @@ Nivel de riesgo del proyecto: 3 (sube a 4 antes de pacientes reales) · Modo pro
 | T-09 Recordatorios WhatsApp (`wa.me`) + botón rápido Agendar cita | T-09 whatsapp-y-cita-rapida | `t-09-whatsapp-recordatorios` | — (en serie) | #38 | ✅ Fusionada | 2026-11-28 | 2026-11-28 (`bb3dfff`) | 1 (PR) | 0 | Preview + botón rápido "Agendar cita" + `wa.me` sin datos clínicos + `appointment.reminder_sent` `{}` en `dentalcare-dev`: PASÓ |
 | T-09b Modo bimoneda (USD + Bs. + tasa del día) | T-09b modo-bimoneda | `t-09b-modo-bimoneda` | — (en serie) | #42 | ✅ Fusionada | 2026-11-29 | 2026-12-13 (`08cab32`) | 1 (PR) / 2 (prompt) | 2 (en prompt: B-01/B-02; 0 en PR) | `[DELICADA]` Revisor `APROBADO` en `be02bd56` al 1.er intento; preview + 3 eventos `clinic.dual_currency_updated` en `dentalcare-dev`: PASÓ |
 | T-10 Presupuestos exactos | T-10 presupuestos-exactos | `t-10-presupuestos-exactos` | — (en serie) | #46 | ✅ Fusionada | 2026-12-13 | 2026-12-14 (`6d2d56d`) | 2 (PR) / 2 (prompt) | 4 (3 en prompt: B-01..B-03; 1 en PR: B-01 orden rollback completo) | `[DELICADA]` Revisor `APROBADO` en `1e4083e7`; preview + 5 eventos `quote.*` sin PII en `dentalcare-dev`: PASÓ |
-| T-11 Facturación y pagos básicos | Revisor T-11 | `main` (prompt) | — (en serie) | — | 🔍 En revisión | 2026-12-14 | | 1 (prompt) | 0 | `[DELICADA]` Prompt `docs/prompts/T-11.md` en validación por Revisor antes de Coder (R-02) |
+| T-11 Facturación y pagos básicos | T-11 facturacion-pagos | `t-11-facturacion-pagos` | — (en serie) | — | 🛠️ En curso | 2026-12-14 | | 1 (prompt) | 0 | `[DELICADA]` Prompt `docs/prompts/T-11.md` `APTO` al 1.er intento (`28d7ece`, R-02); Coder en desarrollo |
 | T-12 Deploy + Sentry + Rollback | — | — | — (en serie) | — | ⏳ Pendiente | | | | | `[DELICADA]` Crea `docs/DEPLOY.md` |
 | T-13 Demo sintética + MVP v0.1.0 | — | — | — (en serie) | — | ⏳ Pendiente | | | | | `[DELICADA]` Crea `CHANGELOG.md` |
 | T-14 Privacidad + Paso a Nivel 4 | — | — | — (en serie) | — | ⏳ Pendiente | | | | | `[DELICADA]` Obligatorio antes de pacientes reales |
