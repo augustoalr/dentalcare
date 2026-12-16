@@ -13,6 +13,7 @@ Este directorio es la **única fuente de verdad** del esquema SQL de DentalCare 
   - `202611280001_appointments_rls.sql`: añade `UNIQUE (clinic_id, id)` en `public.profiles`, crea `public.appointments` con FKs compuestas a `public.patients (clinic_id, id)` y `public.profiles (clinic_id, id)`, duración estricta (`5 min..12 h`), enlaza `public.patient_files.appointment_id` mediante FK compuesta `(clinic_id, patient_id, appointment_id)` + índice no parcial, guarda de transición de archivado `private.appointment_archive_transitions` (PG 17 `WCO_RLS_CONFLICT_CHECK`), triggers `SECURITY INVOKER` que protegen `clinical_notes` en BD solo para `dentist`/`admin` (fail-closed `COALESCE`), normalizan `reminder_sent_at` a `now()` impidiendo borrarlo, exigen archivado/restauración puros y registran en `public.audit_log` sin PII ni datos clínicos (`appointment.created`, `status_changed`, `clinical_notes_updated`, `rescheduled`, `reminder_sent`, `archived`, `restored`), más RLS multi-clínica (`GRANT SELECT, INSERT, UPDATE`, nunca `DELETE`).
   - `202611280002_clinic_dual_currency.sql`: añade en `public.clinics` las 4 columnas opcionales de modo bimoneda (`secondary_currency_code`, `secondary_currency_symbol`, `exchange_rate_micros bigint` con escala $10^6$, `exchange_rate_updated_at timestamptz` — cero coma flotante), la restricción `CHECK` todo-o-nada `clinics_dual_currency_consistency_check` (garantizando moneda secundaria distinta de la principal, rango `1..999999999999999` y consistencia completa de nulos) y 3 triggers `SECURITY INVOKER` dedicados (`trg_clinics_05_enforce_dual_currency_defaults`, `trg_clinics_15_guard_dual_currency` con anti-spoofing de `exchange_rate_updated_at`, y `trg_clinics_35_audit_dual_currency` que registra `clinic.dual_currency_updated` en `public.audit_log` sin alterar el contrato `T-04` de `clinic.settings_updated`).
   - `202612130001_quotes_rls.sql`: añade `UNIQUE (clinic_id, id)` en `public.treatments_catalog`, crea la secuencia atómica por clínica `private.clinic_quote_sequences` con helpers separados `private.next_quote_number(uuid)` (solo `authenticated` dentro de trigger) y `private.next_quote_number_privileged(uuid)` (solo propietario/`service_role`), crea `public.quotes` y `public.quote_items` con congelamiento autoritativo en servidor de moneda, impuesto (`tax_rate_bps` + `tax_label`) y bimoneda opcional, recálculo exacto de totales (`subtotal_cents`, `tax_cents`, `total_cents`) vía triggers (`numeric` + `trunc`), ciclo de estados controlado (`draft` → `sent` → `accepted`/`rejected`/`expired`), guardas PG 17 `WCO_RLS_CONFLICT_CHECK`, auditoría atómica sin PII (`quote.created`, `quote.status_changed`, `quote.archived`, `quote.restored`) y RLS multi-clínica (`GRANT SELECT, INSERT, UPDATE`, nunca `DELETE`).
+  - `202612140001_invoices_payments_rls.sql`: crea la secuencia atómica por clínica `private.clinic_invoice_sequences` con helpers separados `private.next_invoice_number(uuid)` (solo `authenticated` con rol `admin`/`receptionist` dentro de trigger) y `private.next_invoice_number_privileged(uuid)` (solo propietario/`service_role`), crea `public.invoices`, `public.invoice_items` y `public.payments` con 100% de FKs indexadas (B-tree no parcial), índice único parcial anti-doble-facturación de presupuestos aceptados (`idx_invoices_clinic_active_quote_unique`), congelamiento autoritativo fiscal y bimoneda (desde presupuesto aceptado o clínica), recálculo exacto de totales y saldos (`subtotal_cents`, `tax_cents`, `total_cents`, `paid_cents`, `balance_cents`), bloqueo `SELECT ... FOR UPDATE` contra sobrepagos concurrentes, pagos inmutables append-only sin `UPDATE`/`DELETE`, prohibición absoluta de borrado físico o `deleted_at` sobre facturas emitidas (solo anulación `void` auditada), guardas PG 17 `WCO_RLS_CONFLICT_CHECK`, auditoría atómica sin PII ni texto libre (`invoice.created`, `invoice.issued`, `invoice.status_changed`, `invoice.voided`, `invoice.draft_discarded`, `payment.recorded`) y RLS por clínica y rol (`admin`/`receptionist` gestión completa; `dentist` solo lectura de facturas/ítems y cero acceso a `payments`).
 
 ## Cómo ejecutar la verificación de BD (`pnpm db:verify`)
 ```bash
@@ -28,7 +29,76 @@ pnpm db:verify
 
 > **Ámbito:** Este procedimiento aplica exclusivamente a entornos de **desarrollo y pruebas con datos 100% sintéticos** (Nivel de riesgo 3). Antes de admitir datos reales de pacientes (Nivel de riesgo 4), cualquier rollback en producción deberá restaurar un backup/PITR de Supabase Pro y requerirá autorización explícita del dueño del producto.
 
-### A) Revertir únicamente `202612130001_quotes_rls.sql` (`T-10`)
+### A) Revertir únicamente `202612140001_invoices_payments_rls.sql` (`T-11`)
+
+Si necesitas revertir únicamente la facturación y los pagos (`public.payments`, `public.invoice_items` y `public.invoices`) en desarrollo/pruebas manteniendo intactas todas las tablas, políticas y triggers de `T-02`–`T-10` (probado en PGlite / PostgreSQL 17):
+
+```sql
+BEGIN;
+
+-- 1. Eliminar primero triggers, políticas y tabla public.payments
+DROP TRIGGER IF EXISTS trg_payments_30_sync_and_audit ON public.payments;
+DROP TRIGGER IF EXISTS trg_payments_10_prevent_mutation ON public.payments;
+DROP TRIGGER IF EXISTS trg_payments_05_enforce_defaults ON public.payments;
+
+DROP POLICY IF EXISTS payments_insert_authorized ON public.payments;
+DROP POLICY IF EXISTS payments_select_authorized ON public.payments;
+
+DROP TABLE IF EXISTS public.payments;
+
+-- 2. Eliminar triggers, políticas y tabla public.invoice_items
+DROP TRIGGER IF EXISTS trg_invoice_items_30_sync_totals ON public.invoice_items;
+DROP TRIGGER IF EXISTS trg_invoice_items_20_set_updated_at ON public.invoice_items;
+DROP TRIGGER IF EXISTS trg_invoice_items_10_guard_update ON public.invoice_items;
+DROP TRIGGER IF EXISTS trg_invoice_items_05_enforce_defaults ON public.invoice_items;
+
+DROP POLICY IF EXISTS invoice_items_update_authorized ON public.invoice_items;
+DROP POLICY IF EXISTS invoice_items_insert_authorized ON public.invoice_items;
+DROP POLICY IF EXISTS invoice_items_select_same_clinic ON public.invoice_items;
+
+DROP TABLE IF EXISTS public.invoice_items;
+
+-- 3. Eliminar triggers, políticas y tabla public.invoices
+DROP TRIGGER IF EXISTS trg_invoices_30_audit_changes ON public.invoices;
+DROP TRIGGER IF EXISTS trg_invoices_20_set_updated_at ON public.invoices;
+DROP TRIGGER IF EXISTS trg_invoices_10_guard_update ON public.invoices;
+DROP TRIGGER IF EXISTS trg_invoices_05_enforce_defaults ON public.invoices;
+
+DROP POLICY IF EXISTS invoices_update_authorized ON public.invoices;
+DROP POLICY IF EXISTS invoices_insert_authorized ON public.invoices;
+DROP POLICY IF EXISTS invoices_select_same_clinic ON public.invoices;
+
+DROP TABLE IF EXISTS public.invoices;
+
+-- 4. Eliminar tablas privadas y todas las funciones de T-11
+DROP TABLE IF EXISTS private.invoice_item_archive_transitions;
+DROP TABLE IF EXISTS private.invoice_archive_transitions;
+DROP TABLE IF EXISTS private.clinic_invoice_sequences;
+
+DROP FUNCTION IF EXISTS private.sync_invoice_payment_and_audit();
+DROP FUNCTION IF EXISTS private.prevent_payment_mutation();
+DROP FUNCTION IF EXISTS private.enforce_payment_defaults();
+DROP FUNCTION IF EXISTS private.sync_invoice_totals_from_items();
+DROP FUNCTION IF EXISTS private.guard_invoice_item_update();
+DROP FUNCTION IF EXISTS private.enforce_invoice_item_defaults();
+DROP FUNCTION IF EXISTS private.log_invoice_change();
+DROP FUNCTION IF EXISTS private.guard_invoice_update();
+DROP FUNCTION IF EXISTS private.enforce_invoice_defaults();
+DROP FUNCTION IF EXISTS private.is_invoice_item_being_archived(uuid);
+DROP FUNCTION IF EXISTS private.end_invoice_item_archive_transition(uuid);
+DROP FUNCTION IF EXISTS private.begin_invoice_item_archive_transition(uuid);
+DROP FUNCTION IF EXISTS private.is_invoice_being_archived(uuid);
+DROP FUNCTION IF EXISTS private.end_invoice_archive_transition(uuid);
+DROP FUNCTION IF EXISTS private.begin_invoice_archive_transition(uuid);
+DROP FUNCTION IF EXISTS private.next_invoice_number_privileged(uuid);
+DROP FUNCTION IF EXISTS private.next_invoice_number(uuid);
+
+COMMIT;
+```
+
+### B) Revertir únicamente `202612130001_quotes_rls.sql` (`T-10`)
+
+> Requiere haber revertido antes `202612140001_invoices_payments_rls.sql` (`T-11`, porque `invoices_clinic_quote_fkey` depende de `public.quotes`).
 
 Si necesitas revertir únicamente los presupuestos (`public.quotes` y `public.quote_items`) en desarrollo/pruebas manteniendo intactas todas las tablas, políticas y triggers de `T-02`–`T-09b` (probado en PGlite / PostgreSQL 17):
 
@@ -85,9 +155,9 @@ DROP FUNCTION IF EXISTS private.next_quote_number(uuid);
 COMMIT;
 ```
 
-### B) Revertir únicamente `202611280002_clinic_dual_currency.sql` (`T-09b`)
+### C) Revertir únicamente `202611280002_clinic_dual_currency.sql` (`T-09b`)
 
-> Requiere haber revertido antes `202612130001_quotes_rls.sql` (`T-10`, porque `private.enforce_quote_defaults()` lee `secondary_currency_code`, `secondary_currency_symbol` y `exchange_rate_micros` de `public.clinics`).
+> Requiere haber revertido antes `202612140001_invoices_payments_rls.sql` (`T-11`, porque `private.enforce_invoice_defaults()` lee las columnas bimoneda de `public.clinics`) y `202612130001_quotes_rls.sql` (`T-10`, porque `private.enforce_quote_defaults()` lee `secondary_currency_code`, `secondary_currency_symbol` y `exchange_rate_micros` de `public.clinics`).
 
 Si necesitas revertir únicamente el modo bimoneda en desarrollo/pruebas manteniendo intactas todas las tablas, políticas y triggers de `T-02`–`T-08` (probado en PGlite / PostgreSQL 17):
 
@@ -117,9 +187,9 @@ ALTER TABLE public.clinics
 COMMIT;
 ```
 
-### C) Revertir únicamente `202611280001_appointments_rls.sql` (`T-08`)
+### D) Revertir únicamente `202611280001_appointments_rls.sql` (`T-08`)
 
-> Requiere haber revertido antes `202612130001_quotes_rls.sql` (`T-10`, porque `quotes_clinic_dentist_fkey` depende de `profiles_clinic_id_id_unique` en `public.profiles`).
+> Requiere haber revertido antes `202612140001_invoices_payments_rls.sql` (`T-11`, porque `invoices_clinic_voided_by_fkey` y `payments_clinic_recorded_by_fkey` dependen de `profiles_clinic_id_id_unique` en `public.profiles`) y `202612130001_quotes_rls.sql` (`T-10`, porque `quotes_clinic_dentist_fkey` depende de `profiles_clinic_id_id_unique` en `public.profiles`).
 
 Si necesitas revertir únicamente la agenda de citas y el enlace `patient_files.appointment_id` en desarrollo/pruebas manteniendo intactas todas las tablas y reglas de `T-02`–`T-07` (probado en PGlite / PostgreSQL 17):
 
@@ -159,9 +229,9 @@ DROP FUNCTION IF EXISTS private.begin_appointment_archive_transition(uuid);
 COMMIT;
 ```
 
-### D) Revertir únicamente `202611270002_treatments_catalog_rls.sql` (`T-07`)
+### E) Revertir únicamente `202611270002_treatments_catalog_rls.sql` (`T-07`)
 
-> Requiere haber revertido antes `202612130001_quotes_rls.sql` (`T-10`, porque `quote_items_clinic_treatment_fkey` depende de `public.treatments_catalog`).
+> Requiere haber revertido antes `202612140001_invoices_payments_rls.sql` (`T-11`, porque `invoice_items_clinic_treatment_fkey` depende de `public.treatments_catalog`) y `202612130001_quotes_rls.sql` (`T-10`, porque `quote_items_clinic_treatment_fkey` depende de `public.treatments_catalog`).
 
 Si necesitas revertir únicamente el catálogo de tratamientos en desarrollo/pruebas manteniendo intactas todas las tablas y reglas de `T-02`–`T-06b` (probado en PGlite / PostgreSQL 17):
 
@@ -186,7 +256,7 @@ DROP FUNCTION IF EXISTS private.enforce_treatment_catalog_defaults();
 COMMIT;
 ```
 
-### E) Revertir únicamente `202611270001_archive_restore_purge_rls.sql` (`T-06b`)
+### F) Revertir únicamente `202611270001_archive_restore_purge_rls.sql` (`T-06b`)
 
 Si necesitas revertir únicamente los permisos de archivados/restauración/purga de espacio en desarrollo/pruebas manteniendo intactas todas las tablas y reglas de `T-02`–`T-06`:
 
@@ -489,7 +559,7 @@ ALTER TABLE public.patient_files
 COMMIT;
 ```
 
-### F) Revertir únicamente `202611260003_patient_files_storage_rls.sql` (`T-06`)
+### G) Revertir únicamente `202611260003_patient_files_storage_rls.sql` (`T-06`)
 
 > Requiere haber revertido antes `202611280001_appointments_rls.sql` (`T-08`, por la FK compuesta desde `public.patient_files`) y `202611270001_archive_restore_purge_rls.sql` (`T-06b`) para retirar primero la política `DELETE` de Storage y el trigger `trg_patient_files_05_enforce_defaults`.
 
@@ -529,9 +599,9 @@ DROP FUNCTION IF EXISTS private.begin_patient_file_archive_transition(uuid);
 COMMIT;
 ```
 
-### G) Revertir únicamente `202611260002_patients_rls.sql` (`T-05`)
+### H) Revertir únicamente `202611260002_patients_rls.sql` (`T-05`)
 
-> Requiere haber revertido antes `202612130001_quotes_rls.sql` (`T-10`, por `quotes_clinic_patient_fkey`), `202611280001_appointments_rls.sql` (`T-08`, por `appointments_clinic_patient_fkey`) y `202611260003_patient_files_storage_rls.sql` (`T-06`, por `patient_files_clinic_patient_fkey`).
+> Requiere haber revertido antes `202612140001_invoices_payments_rls.sql` (`T-11`, por `invoices_clinic_patient_fkey`), `202612130001_quotes_rls.sql` (`T-10`, por `quotes_clinic_patient_fkey`), `202611280001_appointments_rls.sql` (`T-08`, por `appointments_clinic_patient_fkey`) y `202611260003_patient_files_storage_rls.sql` (`T-06`, por `patient_files_clinic_patient_fkey`).
 
 Si necesitas revertir únicamente el módulo de pacientes en desarrollo/pruebas manteniendo intactos `clinics`, `profiles` y `audit_log` (recuerda que `audit_log` es inmutable y conserva su historial sin PII):
 
@@ -558,7 +628,7 @@ DROP FUNCTION IF EXISTS private.begin_patient_archive_transition(uuid);
 COMMIT;
 ```
 
-### H) Revertir únicamente `202611260001_clinic_settings_audit_trigger.sql` (`T-04`)
+### I) Revertir únicamente `202611260001_clinic_settings_audit_trigger.sql` (`T-04`)
 
 Si necesitas desactivar o revertir únicamente el trigger de auditoría de configuración de clínica manteniendo intactas las tablas y datos sintéticos:
 
@@ -571,7 +641,7 @@ DROP FUNCTION IF EXISTS private.log_clinic_settings_change();
 COMMIT;
 ```
 
-### I) Revertir el esquema completo (`202612130001` + `202611280002` + `202611280001` + `202611270002` + `202611270001` + `202611260003` + `202611260002` + `202611260001` + `202611250001`) en desarrollo/pruebas
+### J) Revertir el esquema completo (`202612140001` + `202612130001` + `202611280002` + `202611280001` + `202611270002` + `202611270001` + `202611260003` + `202611260002` + `202611260001` + `202611250001`) en desarrollo/pruebas
 
 Si necesitas revertir todo el esquema en una base de datos de desarrollo/pruebas **sin datos reales**:
 
@@ -587,7 +657,18 @@ DROP POLICY IF EXISTS patient_files_storage_select_same_clinic ON storage.object
 DROP POLICY IF EXISTS patient_files_storage_insert_same_clinic ON storage.objects;
 DELETE FROM storage.buckets WHERE id = 'patient-files';
 
--- 2. Eliminar triggers (presupuestos, citas, tratamientos, archivos clínicos, pacientes, clínicas, perfiles y audit_log)
+-- 2. Eliminar triggers (pagos, facturas, presupuestos, citas, tratamientos, archivos clínicos, pacientes, clínicas, perfiles y audit_log)
+DROP TRIGGER IF EXISTS trg_payments_30_sync_and_audit ON public.payments;
+DROP TRIGGER IF EXISTS trg_payments_10_prevent_mutation ON public.payments;
+DROP TRIGGER IF EXISTS trg_payments_05_enforce_defaults ON public.payments;
+DROP TRIGGER IF EXISTS trg_invoice_items_30_sync_totals ON public.invoice_items;
+DROP TRIGGER IF EXISTS trg_invoice_items_20_set_updated_at ON public.invoice_items;
+DROP TRIGGER IF EXISTS trg_invoice_items_10_guard_update ON public.invoice_items;
+DROP TRIGGER IF EXISTS trg_invoice_items_05_enforce_defaults ON public.invoice_items;
+DROP TRIGGER IF EXISTS trg_invoices_30_audit_changes ON public.invoices;
+DROP TRIGGER IF EXISTS trg_invoices_20_set_updated_at ON public.invoices;
+DROP TRIGGER IF EXISTS trg_invoices_10_guard_update ON public.invoices;
+DROP TRIGGER IF EXISTS trg_invoices_05_enforce_defaults ON public.invoices;
 DROP TRIGGER IF EXISTS trg_quote_items_30_sync_totals ON public.quote_items;
 DROP TRIGGER IF EXISTS trg_quote_items_20_set_updated_at ON public.quote_items;
 DROP TRIGGER IF EXISTS trg_quote_items_10_guard_update ON public.quote_items;
@@ -624,9 +705,13 @@ DROP TRIGGER IF EXISTS trg_clinics_10_guard_update ON public.clinics;
 DROP TRIGGER IF EXISTS trg_clinics_05_enforce_dual_currency_defaults ON public.clinics;
 
 -- 3. Eliminar tablas públicas y privadas en orden de dependencias FK
---    (quote_items antes de quotes y treatments_catalog; quotes antes de patients y profiles;
+--    (payments e invoice_items antes de invoices; invoices antes de quotes, patients y profiles;
+--     quote_items antes de quotes y treatments_catalog; quotes antes de patients y profiles;
 --     patient_files antes de appointments; appointments antes de patients y profiles;
---     private.clinic_quote_sequences antes de public.clinics)
+--     tablas privadas private.* antes de public.clinics)
+DROP TABLE IF EXISTS public.payments;
+DROP TABLE IF EXISTS public.invoice_items;
+DROP TABLE IF EXISTS public.invoices;
 DROP TABLE IF EXISTS public.quote_items;
 DROP TABLE IF EXISTS public.quotes;
 DROP TABLE IF EXISTS public.treatments_catalog;
@@ -635,6 +720,9 @@ DROP TABLE IF EXISTS public.appointments;
 DROP TABLE IF EXISTS public.patients;
 DROP TABLE IF EXISTS public.audit_log;
 DROP TABLE IF EXISTS public.profiles;
+DROP TABLE IF EXISTS private.invoice_item_archive_transitions;
+DROP TABLE IF EXISTS private.invoice_archive_transitions;
+DROP TABLE IF EXISTS private.clinic_invoice_sequences;
 DROP TABLE IF EXISTS private.quote_item_archive_transitions;
 DROP TABLE IF EXISTS private.quote_archive_transitions;
 DROP TABLE IF EXISTS private.clinic_quote_sequences;
@@ -644,6 +732,23 @@ DROP TABLE IF EXISTS private.patient_archive_transitions;
 DROP TABLE IF EXISTS public.clinics;
 
 -- 4. Eliminar todas las funciones auxiliares y el esquema privado
+DROP FUNCTION IF EXISTS private.sync_invoice_payment_and_audit();
+DROP FUNCTION IF EXISTS private.prevent_payment_mutation();
+DROP FUNCTION IF EXISTS private.enforce_payment_defaults();
+DROP FUNCTION IF EXISTS private.sync_invoice_totals_from_items();
+DROP FUNCTION IF EXISTS private.guard_invoice_item_update();
+DROP FUNCTION IF EXISTS private.enforce_invoice_item_defaults();
+DROP FUNCTION IF EXISTS private.log_invoice_change();
+DROP FUNCTION IF EXISTS private.guard_invoice_update();
+DROP FUNCTION IF EXISTS private.enforce_invoice_defaults();
+DROP FUNCTION IF EXISTS private.is_invoice_item_being_archived(uuid);
+DROP FUNCTION IF EXISTS private.end_invoice_item_archive_transition(uuid);
+DROP FUNCTION IF EXISTS private.begin_invoice_item_archive_transition(uuid);
+DROP FUNCTION IF EXISTS private.is_invoice_being_archived(uuid);
+DROP FUNCTION IF EXISTS private.end_invoice_archive_transition(uuid);
+DROP FUNCTION IF EXISTS private.begin_invoice_archive_transition(uuid);
+DROP FUNCTION IF EXISTS private.next_invoice_number_privileged(uuid);
+DROP FUNCTION IF EXISTS private.next_invoice_number(uuid);
 DROP FUNCTION IF EXISTS private.sync_quote_totals_from_items();
 DROP FUNCTION IF EXISTS private.guard_quote_item_update();
 DROP FUNCTION IF EXISTS private.enforce_quote_item_defaults();

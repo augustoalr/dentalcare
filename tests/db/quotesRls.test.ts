@@ -997,7 +997,9 @@ describe('T-10 Quotes & Quote Items Schema, Snapshots, Exact Totals Triggers, Mu
         CREATE OR REPLACE FUNCTION storage.foldername(name text) RETURNS text[] LANGUAGE plpgsql AS $$ DECLARE _parts text[]; BEGIN SELECT string_to_array(name, '/') INTO _parts; RETURN _parts[1:array_length(_parts, 1) - 1]; END $$;
       `);
 
-      for (const filename of listMigrationFiles()) {
+      for (const filename of listMigrationFiles().filter(
+        (f) => f <= '202612130001_quotes_rls.sql',
+      )) {
         await isolatedDb.exec(readMigrationSql(filename));
       }
 

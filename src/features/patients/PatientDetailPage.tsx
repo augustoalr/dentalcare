@@ -24,11 +24,13 @@ import { PatientAppointmentsSection } from '@/features/patients/PatientAppointme
 import { PatientArchiveConfirmPanel } from '@/features/patients/PatientArchiveConfirmPanel';
 import { PatientFilesSection } from '@/features/patients/PatientFilesSection';
 import { PatientForm } from '@/features/patients/PatientForm';
+import { PatientInvoicesSection } from '@/features/patients/PatientInvoicesSection';
 import { PatientQuotesSection } from '@/features/patients/PatientQuotesSection';
 import { usePatientRepository } from '@/features/patients/PatientRepositoryContext';
 import { useI18n } from '@/i18n';
 import type { IImageOptimizer } from '@/services/media/imageOptimizer';
 import type { IAppointmentRepository } from '@/services/repositories/appointmentRepository';
+import type { IInvoiceRepository } from '@/services/repositories/invoiceRepository';
 import type { IPatientFileRepository } from '@/services/repositories/patientFileRepository';
 import type { IPatientRepository } from '@/services/repositories/patientRepository';
 import type { IQuoteRepository } from '@/services/repositories/quoteRepository';
@@ -50,6 +52,7 @@ export interface PatientDetailPageProps {
   readonly patientFileRepository?: IPatientFileRepository | null;
   readonly appointmentRepository?: IAppointmentRepository | null;
   readonly quoteRepository?: IQuoteRepository | null;
+  readonly invoiceRepository?: IInvoiceRepository | null;
   readonly imageOptimizer?: IImageOptimizer;
 }
 
@@ -58,6 +61,7 @@ export function PatientDetailPage({
   patientFileRepository,
   appointmentRepository,
   quoteRepository,
+  invoiceRepository,
   imageOptimizer,
 }: PatientDetailPageProps) {
   const { patientId } = useParams<{ patientId: string }>();
@@ -442,6 +446,12 @@ export function PatientDetailPage({
         clinicId={clinic.id}
         patientId={patient.id}
         quoteRepository={quoteRepository}
+      />
+
+      <PatientInvoicesSection
+        clinicId={clinic.id}
+        patientId={patient.id}
+        invoiceRepository={invoiceRepository}
       />
     </section>
   );

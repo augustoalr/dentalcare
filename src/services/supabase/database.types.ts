@@ -1,4 +1,5 @@
 import type { AppointmentStatus } from '@/domain/appointments';
+import type { InvoiceStatus, PaymentMethod } from '@/domain/invoices';
 import type { SupportedLocale } from '@/domain/locale';
 import type { AllowedPatientFileMimeType } from '@/domain/patientFiles';
 import type { QuoteStatus } from '@/domain/quotes';
@@ -374,6 +375,149 @@ export type QuoteItemUpdate = {
   deleted_at?: string | null;
 };
 
+export type InvoiceRow = {
+  id: string;
+  clinic_id: string;
+  patient_id: string;
+  quote_id: string | null;
+  invoice_number: string;
+  status: string;
+  currency_code: string;
+  currency_symbol: string;
+  tax_rate_bps: number;
+  tax_label: string;
+  secondary_currency_code: string | null;
+  secondary_currency_symbol: string | null;
+  exchange_rate_micros: number | null;
+  subtotal_cents: number;
+  tax_cents: number;
+  total_cents: number;
+  paid_cents: number;
+  balance_cents: number;
+  issued_at: string | null;
+  due_date: string | null;
+  notes: string | null;
+  voided_at: string | null;
+  voided_by: string | null;
+  void_reason: string | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+};
+
+export type InvoiceInsert = {
+  id?: string;
+  clinic_id: string;
+  patient_id: string;
+  quote_id?: string | null;
+  invoice_number?: string;
+  status?: InvoiceStatus;
+  currency_code?: string;
+  currency_symbol?: string;
+  tax_rate_bps?: number;
+  tax_label?: string;
+  secondary_currency_code?: string | null;
+  secondary_currency_symbol?: string | null;
+  exchange_rate_micros?: number | null;
+  subtotal_cents?: number;
+  tax_cents?: number;
+  total_cents?: number;
+  paid_cents?: number;
+  balance_cents?: number;
+  issued_at?: string | null;
+  due_date?: string | null;
+  notes?: string | null;
+  voided_at?: string | null;
+  voided_by?: string | null;
+  void_reason?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+};
+
+export type InvoiceUpdate = {
+  status?: InvoiceStatus;
+  due_date?: string | null;
+  notes?: string | null;
+  void_reason?: string | null;
+  updated_at?: string;
+  deleted_at?: string | null;
+};
+
+export type InvoiceItemRow = {
+  id: string;
+  clinic_id: string;
+  invoice_id: string;
+  treatment_id: string | null;
+  sort_order: number;
+  treatment_code: string | null;
+  description: string;
+  quantity: number;
+  unit_price_cents: number;
+  line_total_cents: number;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+};
+
+export type InvoiceItemInsert = {
+  id?: string;
+  clinic_id: string;
+  invoice_id: string;
+  treatment_id?: string | null;
+  sort_order?: number;
+  treatment_code?: string | null;
+  description: string;
+  quantity: number;
+  unit_price_cents: number;
+  line_total_cents?: number;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+};
+
+export type InvoiceItemUpdate = {
+  treatment_id?: string | null;
+  sort_order?: number;
+  treatment_code?: string | null;
+  description?: string;
+  quantity?: number;
+  unit_price_cents?: number;
+  line_total_cents?: number;
+  updated_at?: string;
+  deleted_at?: string | null;
+};
+
+export type PaymentRow = {
+  id: string;
+  clinic_id: string;
+  invoice_id: string;
+  amount_cents: number;
+  method: string;
+  paid_at: string;
+  reference: string | null;
+  recorded_by: string;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+};
+
+export type PaymentInsert = {
+  id?: string;
+  clinic_id: string;
+  invoice_id: string;
+  amount_cents: number;
+  method: PaymentMethod;
+  paid_at?: string;
+  reference?: string | null;
+  recorded_by?: string;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+};
+
+export type PaymentUpdate = Record<string, never>;
+
 export type AuditLogRow = {
   id: string;
   clinic_id: string;
@@ -555,6 +699,97 @@ export type Database = {
             columns: ['clinic_id', 'treatment_id'];
             isOneToOne: false;
             referencedRelation: 'treatments_catalog';
+            referencedColumns: ['clinic_id', 'id'];
+          },
+        ];
+      };
+      invoices: {
+        Row: InvoiceRow;
+        Insert: InvoiceInsert;
+        Update: InvoiceUpdate;
+        Relationships: [
+          {
+            foreignKeyName: 'invoices_clinic_id_fkey';
+            columns: ['clinic_id'];
+            isOneToOne: false;
+            referencedRelation: 'clinics';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'invoices_clinic_patient_fkey';
+            columns: ['clinic_id', 'patient_id'];
+            isOneToOne: false;
+            referencedRelation: 'patients';
+            referencedColumns: ['clinic_id', 'id'];
+          },
+          {
+            foreignKeyName: 'invoices_clinic_quote_fkey';
+            columns: ['clinic_id', 'quote_id'];
+            isOneToOne: false;
+            referencedRelation: 'quotes';
+            referencedColumns: ['clinic_id', 'id'];
+          },
+          {
+            foreignKeyName: 'invoices_clinic_voided_by_fkey';
+            columns: ['clinic_id', 'voided_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['clinic_id', 'id'];
+          },
+        ];
+      };
+      invoice_items: {
+        Row: InvoiceItemRow;
+        Insert: InvoiceItemInsert;
+        Update: InvoiceItemUpdate;
+        Relationships: [
+          {
+            foreignKeyName: 'invoice_items_clinic_id_fkey';
+            columns: ['clinic_id'];
+            isOneToOne: false;
+            referencedRelation: 'clinics';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'invoice_items_clinic_invoice_fkey';
+            columns: ['clinic_id', 'invoice_id'];
+            isOneToOne: false;
+            referencedRelation: 'invoices';
+            referencedColumns: ['clinic_id', 'id'];
+          },
+          {
+            foreignKeyName: 'invoice_items_clinic_treatment_fkey';
+            columns: ['clinic_id', 'treatment_id'];
+            isOneToOne: false;
+            referencedRelation: 'treatments_catalog';
+            referencedColumns: ['clinic_id', 'id'];
+          },
+        ];
+      };
+      payments: {
+        Row: PaymentRow;
+        Insert: PaymentInsert;
+        Update: PaymentUpdate;
+        Relationships: [
+          {
+            foreignKeyName: 'payments_clinic_id_fkey';
+            columns: ['clinic_id'];
+            isOneToOne: false;
+            referencedRelation: 'clinics';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'payments_clinic_invoice_fkey';
+            columns: ['clinic_id', 'invoice_id'];
+            isOneToOne: false;
+            referencedRelation: 'invoices';
+            referencedColumns: ['clinic_id', 'id'];
+          },
+          {
+            foreignKeyName: 'payments_clinic_recorded_by_fkey';
+            columns: ['clinic_id', 'recorded_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
             referencedColumns: ['clinic_id', 'id'];
           },
         ];
