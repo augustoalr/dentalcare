@@ -1269,8 +1269,6 @@
       "errorDescription": "Could not void this invoice right now. Please try again."
     },
     "feedback": {
-      "createdTitle": "Invoice issued",
-      "createdDescription": "Invoice {number} was issued with exact server totals and frozen fiscal settings.",
       "voidedTitle": "Invoice voided",
       "voidedDescription": "Invoice {number} was marked as voided and recorded in the audit log."
     },

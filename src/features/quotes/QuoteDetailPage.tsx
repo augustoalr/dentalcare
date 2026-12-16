@@ -449,20 +449,7 @@ export function QuoteDetailPage({
             <Badge variant={getQuoteStatusBadgeVariant(quote.status)}>
               {t(getQuoteStatusLabelKey(quote.status))}
             </Badge>
-            {invoiceGenError !== 'none' ? (
-          <div
-            role="alert"
-            className="rounded-lg border border-danger-border bg-danger-bg p-3 text-xs text-danger-foreground"
-          >
-            <p className="font-medium break-words">
-              {invoiceGenError === 'already_invoiced'
-                ? t('quotes.detail.quoteAlreadyInvoicedError')
-                : t('quotes.detail.generateInvoiceError')}
-            </p>
-          </div>
-        ) : null}
-
-        {isArchived ? (
+            {isArchived ? (
               <Badge variant="warning">
                 <Archive className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span>{t('quotes.archived.badge')}</span>

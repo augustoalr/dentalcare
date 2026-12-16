@@ -1,9 +1,11 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Lock, Plus, Trash2 } from 'lucide-react';
 import {
+  calculateInvoiceLineTotalCents,
   calculateInvoiceTotalsCents,
   INVOICE_ITEM_CODE_MAX_LENGTH,
   INVOICE_ITEM_DESCRIPTION_MAX_LENGTH,
+  INVOICE_ITEM_MAX_QUANTITY,
   INVOICE_MAX_ITEMS,
   INVOICE_NOTES_MAX_LENGTH,
   parseInvoiceQuantityString,
@@ -458,13 +460,23 @@ export function InvoiceForm({
                   const rowError = errors.itemErrors[index];
                   const qty = parseInvoiceQuantityString(line.quantityText);
                   const unitCents = moneyStringToCents(line.unitPriceText);
-                  const rowSubtotal =
+                  let rowSubtotal: number | null = null;
+                  if (
                     qty !== null &&
                     qty >= 1 &&
+                    qty <= INVOICE_ITEM_MAX_QUANTITY &&
                     unitCents !== null &&
                     unitCents >= 0
-                      ? qty * unitCents
-                      : null;
+                  ) {
+                    try {
+                      rowSubtotal = calculateInvoiceLineTotalCents(
+                        qty,
+                        unitCents,
+                      );
+                    } catch {
+                      rowSubtotal = null;
+                    }
+                  }
 
                   return (
                     <div

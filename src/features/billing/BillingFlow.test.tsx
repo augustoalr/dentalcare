@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/App';
 import type { ClinicProvider } from '@/domain/appointments';
@@ -439,10 +439,25 @@ function createQuoteRepo(): IQuoteRepository {
   };
 }
 
+function LocationObserver({
+  onChange,
+}: {
+  readonly onChange: (location: { pathname: string; search: string }) => void;
+}) {
+  const location = useLocation();
+  onChange({ pathname: location.pathname, search: location.search });
+  return null;
+}
+
 function renderApp(options: {
   readonly role: ClinicRole;
   readonly initialEntry: string;
   readonly invoiceRepository: IInvoiceRepository | null;
+  readonly quoteRepository?: IQuoteRepository;
+  readonly onLocationChange?: (location: {
+    pathname: string;
+    search: string;
+  }) => void;
 }) {
   const { authService, clinicAccessRepository } = createAuthRig(options.role);
 
@@ -453,10 +468,13 @@ function renderApp(options: {
         clinicAccessRepository={clinicAccessRepository}
       >
         <MemoryRouter initialEntries={[options.initialEntry]}>
+          {options.onLocationChange ? (
+            <LocationObserver onChange={options.onLocationChange} />
+          ) : null}
           <AppRoutes
             patientRepository={createPatientRepo()}
             treatmentRepository={createTreatmentRepo()}
-            quoteRepository={createQuoteRepo()}
+            quoteRepository={options.quoteRepository ?? createQuoteRepo()}
             invoiceRepository={options.invoiceRepository}
             patientFileRepository={null}
             appointmentRepository={null}
@@ -682,5 +700,69 @@ describe('T-11 Billing & Payments UI Flow', () => {
     expect(
       await screen.findByText(en.billing.unconfiguredTitle),
     ).toBeInTheDocument();
+  });
+
+  it('renders a single alert when generating an invoice from an accepted quote fails (B-01)', async () => {
+    const user = userEvent.setup();
+    const invoiceRepo = new InMemoryInvoiceRepository();
+    vi.spyOn(invoiceRepo, 'createAndIssueInvoice').mockRejectedValueOnce(
+      new InvoiceRepositoryError(
+        'quote_already_invoiced',
+        'Accepted quote already invoiced (code: 23505)',
+        '23505',
+      ),
+    );
+
+    renderApp({
+      role: 'admin',
+      initialEntry: '/quotes/quote-accepted-1',
+      invoiceRepository: invoiceRepo,
+    });
+
+    const genBtn = await screen.findByRole('button', {
+      name: en.quotes.detail.generateInvoiceButton,
+    });
+    await user.click(genBtn);
+
+    expect(
+      await screen.findByText(en.quotes.detail.quoteAlreadyInvoicedError),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it('handles rejected quote lookup in /billing?fromQuote=... gracefully and cleans the query string (B-02)', async () => {
+    const invoiceRepo = new InMemoryInvoiceRepository();
+    const failingQuoteRepo = createQuoteRepo();
+    failingQuoteRepo.getQuoteWithItems = vi
+      .fn()
+      .mockRejectedValue(new Error('Invalid UUID syntax (code: 22P02)'));
+
+    let latestLocation = { pathname: '/billing', search: '?fromQuote=invalid-id' };
+
+    renderApp({
+      role: 'admin',
+      initialEntry: '/billing?fromQuote=invalid-id',
+      invoiceRepository: invoiceRepo,
+      quoteRepository: failingQuoteRepo,
+      onLocationChange: (loc) => {
+        latestLocation = loc;
+      },
+    });
+
+    expect(
+      await screen.findByRole('heading', { name: en.sections.billing.title }),
+    ).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(failingQuoteRepo.getQuoteWithItems).toHaveBeenCalledWith(
+        'invalid-id',
+      );
+      expect(latestLocation.search).toBe('');
+    });
+
+    // Form stays closed after failed quote lookup
+    expect(
+      screen.queryByRole('button', { name: en.billing.form.submitButton }),
+    ).not.toBeInTheDocument();
   });
 });

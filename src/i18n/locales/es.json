@@ -1269,8 +1269,6 @@
       "errorDescription": "No pudimos anular esta factura en este momento. Inténtalo de nuevo."
     },
     "feedback": {
-      "createdTitle": "Factura emitida",
-      "createdDescription": "La factura {number} se emitió con totales exactos en servidor y configuración fiscal congelada.",
       "voidedTitle": "Factura anulada",
       "voidedDescription": "La factura {number} quedó marcada como anulada y registrada en auditoría."
     },

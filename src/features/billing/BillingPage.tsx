@@ -1,12 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  CheckCircle2,
-  Lock,
-  Plus,
-  Receipt,
-  Search,
-  X,
-} from 'lucide-react';
+import { Lock, Plus, Receipt, Search, X } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   calculateInvoicesSummaryStats,
@@ -83,9 +76,6 @@ export function BillingPage({
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [defaultPatientId, setDefaultPatientId] = useState<string | null>(null);
   const [sourceQuote, setSourceQuote] = useState<QuoteWithItems | null>(null);
-  const [createdBannerNumber, setCreatedBannerNumber] = useState<string | null>(
-    null,
-  );
 
   const requestIdRef = useRef(0);
   const clinicId = clinic?.id ?? null;
@@ -141,22 +131,29 @@ export function BillingPage({
 
     if (fromQuoteParam && quoteRepo) {
       let cancelled = false;
-      void quoteRepo.getQuoteWithItems(fromQuoteParam).then((loaded) => {
-        if (cancelled) {
-          return;
-        }
-        if (
-          loaded &&
-          loaded.quote.clinicId === clinicId &&
-          loaded.quote.status === 'accepted' &&
-          loaded.deletedAt === null
-        ) {
-          setSourceQuote(loaded);
-          setDefaultPatientId(loaded.quote.patientId);
-          setIsFormOpen(true);
-        }
-        setSearchParams({}, { replace: true });
-      });
+      void quoteRepo
+        .getQuoteWithItems(fromQuoteParam)
+        .then((loaded) => {
+          if (cancelled) {
+            return;
+          }
+          if (
+            loaded &&
+            loaded.quote.clinicId === clinicId &&
+            loaded.quote.status === 'accepted' &&
+            loaded.deletedAt === null
+          ) {
+            setSourceQuote(loaded);
+            setDefaultPatientId(loaded.quote.patientId);
+            setIsFormOpen(true);
+          }
+          setSearchParams({}, { replace: true });
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setSearchParams({}, { replace: true });
+          }
+        });
 
       return () => {
         cancelled = true;
@@ -228,7 +225,6 @@ export function BillingPage({
           size="sm"
           className="self-start shrink-0"
           onClick={() => {
-            setCreatedBannerNumber(null);
             setSourceQuote(null);
             setDefaultPatientId(null);
             setIsFormOpen((open) => !open);
@@ -307,7 +303,6 @@ export function BillingPage({
     setIsFormOpen(false);
     setSourceQuote(null);
     setDefaultPatientId(null);
-    setCreatedBannerNumber(created.invoice.invoiceNumber);
     navigate(`/billing/${encodeURIComponent(created.invoice.id)}`);
   };
 
@@ -330,28 +325,6 @@ export function BillingPage({
             </p>
             <p className="break-words">
               {t('billing.readOnlyNoticeDescription')}
-            </p>
-          </div>
-        </div>
-      ) : null}
-
-      {createdBannerNumber ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex items-start gap-2.5 rounded-lg border border-success-border bg-success-bg p-3.5 text-xs text-success-foreground"
-        >
-          <CheckCircle2
-            className="mt-0.5 h-4 w-4 shrink-0 text-success"
-            aria-hidden="true"
-          />
-          <div className="min-w-0 space-y-0.5">
-            <p className="font-semibold">{t('billing.feedback.createdTitle')}</p>
-            <p className="text-success-foreground/90 break-words">
-              {t('billing.feedback.createdDescription').replace(
-                '{number}',
-                createdBannerNumber,
-              )}
             </p>
           </div>
         </div>
