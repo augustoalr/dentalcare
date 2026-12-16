@@ -7,9 +7,11 @@ import {
   Lock,
   Pencil,
   Printer,
+  Receipt,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { ClinicProvider } from '@/domain/appointments';
+import { canManageBilling, type InvoiceRecord } from '@/domain/invoices';
 import type { PatientRecord } from '@/domain/patients';
 import {
   getAllowedNextQuoteStatuses,
@@ -19,6 +21,7 @@ import {
 } from '@/domain/quotes';
 import type { TreatmentRecord } from '@/domain/treatments';
 import { useAuth } from '@/features/auth/AuthContext';
+import { useInvoiceRepository } from '@/features/billing/InvoiceRepositoryContext';
 import { usePatientRepository } from '@/features/patients/PatientRepositoryContext';
 import { QuoteForm } from '@/features/quotes/QuoteForm';
 import {
@@ -30,6 +33,10 @@ import { QuotePrintableSheet } from '@/features/quotes/QuotePrintableSheet';
 import { useQuoteRepository } from '@/features/quotes/QuoteRepositoryContext';
 import { useTreatmentRepository } from '@/features/treatments/TreatmentRepositoryContext';
 import { useI18n } from '@/i18n';
+import {
+  InvoiceRepositoryError,
+  type IInvoiceRepository,
+} from '@/services/repositories/invoiceRepository';
 import type { IPatientRepository } from '@/services/repositories/patientRepository';
 import type { IQuoteRepository } from '@/services/repositories/quoteRepository';
 import type { ITreatmentRepository } from '@/services/repositories/treatmentRepository';
@@ -43,20 +50,24 @@ export interface QuoteDetailPageProps {
   readonly quoteRepository?: IQuoteRepository | null;
   readonly patientRepository?: IPatientRepository | null;
   readonly treatmentRepository?: ITreatmentRepository | null;
+  readonly invoiceRepository?: IInvoiceRepository | null;
 }
 
 export function QuoteDetailPage({
   quoteRepository,
   patientRepository,
   treatmentRepository,
+  invoiceRepository,
 }: QuoteDetailPageProps) {
   const { quoteId } = useParams<{ quoteId: string }>();
   const navigate = useNavigate();
-  const { status: authStatus, clinic } = useAuth();
+  const { status: authStatus, clinic, profile } = useAuth();
   const { t } = useI18n();
   const quoteRepo = useQuoteRepository(quoteRepository);
   const patientRepo = usePatientRepository(patientRepository);
   const treatmentRepo = useTreatmentRepository(treatmentRepository);
+  const invoiceRepo = useInvoiceRepository(invoiceRepository);
+  const canGenerateInvoice = canManageBilling(profile?.role);
 
   const [quoteWithItems, setQuoteWithItems] = useState<QuoteWithItems | null>(
     null,
@@ -78,6 +89,15 @@ export function QuoteDetailPage({
   const [isConfirmingArchive, setIsConfirmingArchive] = useState(false);
   const [isArchiving, setIsArchiving] = useState(false);
   const [hasArchiveError, setHasArchiveError] = useState(false);
+
+  const [linkedInvoice, setLinkedInvoice] = useState<InvoiceRecord | null>(
+    null,
+  );
+  const [isCheckingInvoice, setIsCheckingInvoice] = useState(false);
+  const [isGeneratingInvoice, setIsGeneratingInvoice] = useState(false);
+  const [invoiceGenError, setInvoiceGenError] = useState<
+    'none' | 'already_invoiced' | 'generic'
+  >('none');
 
   const requestIdRef = useRef(0);
   const clinicId = clinic?.id ?? null;
@@ -134,6 +154,45 @@ export function QuoteDetailPage({
   useEffect(() => {
     void loadQuoteDetail();
   }, [loadQuoteDetail]);
+
+  // Check if an active non-void invoice already exists for this accepted quote
+  useEffect(() => {
+    const activeQuote = quoteWithItems?.quote;
+    if (
+      !clinicId ||
+      !invoiceRepo ||
+      !canGenerateInvoice ||
+      !activeQuote ||
+      quoteWithItems.deletedAt !== null ||
+      activeQuote.status !== 'accepted'
+    ) {
+      setLinkedInvoice(null);
+      setIsCheckingInvoice(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsCheckingInvoice(true);
+
+    void invoiceRepo
+      .getInvoiceByQuoteId(clinicId, activeQuote.id)
+      .then((found) => {
+        if (!cancelled) {
+          setLinkedInvoice(found);
+          setIsCheckingInvoice(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLinkedInvoice(null);
+          setIsCheckingInvoice(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [canGenerateInvoice, clinicId, invoiceRepo, quoteWithItems]);
 
   const dentistName = useMemo(() => {
     if (!quoteWithItems) {
@@ -312,6 +371,61 @@ export function QuoteDetailPage({
     }
   };
 
+  const handleGenerateInvoice = async () => {
+    if (
+      !invoiceRepo ||
+      !canGenerateInvoice ||
+      isGeneratingInvoice ||
+      isArchived ||
+      quote.status !== 'accepted' ||
+      items.length === 0
+    ) {
+      return;
+    }
+
+    setIsGeneratingInvoice(true);
+    setInvoiceGenError('none');
+
+    try {
+      const created = await invoiceRepo.createAndIssueInvoice(clinic.id, {
+        patientId: quote.patientId,
+        quoteId: quote.id,
+        dueDate: null,
+        notes: quote.notes,
+        items: items.map((item) => ({
+          treatmentId: item.treatmentId,
+          treatmentCode: item.treatmentCode,
+          description: item.description,
+          quantity: item.quantity,
+          unitPriceCents: item.unitPriceCents,
+        })),
+      });
+      setLinkedInvoice(created.invoice);
+      navigate(`/billing/${encodeURIComponent(created.invoice.id)}`);
+    } catch (error) {
+      if (
+        error instanceof InvoiceRepositoryError &&
+        error.reason === 'quote_already_invoiced'
+      ) {
+        setInvoiceGenError('already_invoiced');
+        try {
+          const existing = await invoiceRepo.getInvoiceByQuoteId(
+            clinic.id,
+            quote.id,
+          );
+          if (existing) {
+            setLinkedInvoice(existing);
+          }
+        } catch {
+          // Best-effort refresh
+        }
+      } else {
+        setInvoiceGenError('generic');
+      }
+      setIsGeneratingInvoice(false);
+    }
+  };
+
   // PRIVACY BY DESIGN: Pass ONLY contact details (never medicalAlerts or clinical notes)
   const printablePatientContact = patient
     ? {
@@ -335,7 +449,20 @@ export function QuoteDetailPage({
             <Badge variant={getQuoteStatusBadgeVariant(quote.status)}>
               {t(getQuoteStatusLabelKey(quote.status))}
             </Badge>
-            {isArchived ? (
+            {invoiceGenError !== 'none' ? (
+          <div
+            role="alert"
+            className="rounded-lg border border-danger-border bg-danger-bg p-3 text-xs text-danger-foreground"
+          >
+            <p className="font-medium break-words">
+              {invoiceGenError === 'already_invoiced'
+                ? t('quotes.detail.quoteAlreadyInvoicedError')
+                : t('quotes.detail.generateInvoiceError')}
+            </p>
+          </div>
+        ) : null}
+
+        {isArchived ? (
               <Badge variant="warning">
                 <Archive className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span>{t('quotes.archived.badge')}</span>
@@ -344,6 +471,47 @@ export function QuoteDetailPage({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {!isArchived &&
+            quote.status === 'accepted' &&
+            canGenerateInvoice &&
+            invoiceRepo &&
+            !isCheckingInvoice ? (
+              linkedInvoice ? (
+                <Link
+                  to={`/billing/${encodeURIComponent(linkedInvoice.id)}`}
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Receipt className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {t('quotes.detail.viewInvoiceButton').replace(
+                      '{number}',
+                      linkedInvoice.invoiceNumber,
+                    )}
+                  </span>
+                </Link>
+              ) : (
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  disabled={
+                    isGeneratingInvoice ||
+                    isUpdatingStatus ||
+                    isArchiving ||
+                    quote.totalCents <= 0
+                  }
+                  onClick={() => void handleGenerateInvoice()}
+                >
+                  <Receipt className="h-4 w-4" aria-hidden="true" />
+                  <span>
+                    {isGeneratingInvoice
+                      ? t('quotes.detail.generatingInvoiceButton')
+                      : t('quotes.detail.generateInvoiceButton')}
+                  </span>
+                </Button>
+              )
+            ) : null}
+
             <Button
               type="button"
               variant="default"
@@ -387,6 +555,19 @@ export function QuoteDetailPage({
             ) : null}
           </div>
         </div>
+
+        {invoiceGenError !== 'none' ? (
+          <div
+            role="alert"
+            className="rounded-lg border border-danger-border bg-danger-bg p-3 text-xs text-danger-foreground"
+          >
+            <p className="font-medium break-words">
+              {invoiceGenError === 'already_invoiced'
+                ? t('quotes.detail.quoteAlreadyInvoicedError')
+                : t('quotes.detail.generateInvoiceError')}
+            </p>
+          </div>
+        ) : null}
 
         {isArchived ? (
           <div

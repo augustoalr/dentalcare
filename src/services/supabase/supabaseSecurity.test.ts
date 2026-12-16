@@ -5,6 +5,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SupabaseAuthService } from '@/services/auth/authService';
 import { SupabaseAppointmentRepository } from '@/services/repositories/appointmentRepository';
 import { SupabaseClinicAccessRepository } from '@/services/repositories/clinicAccessRepository';
+import {
+  InvoiceRepositoryError,
+  SupabaseInvoiceRepository,
+} from '@/services/repositories/invoiceRepository';
 import { SupabasePatientFileRepository } from '@/services/repositories/patientFileRepository';
 import { SupabasePatientRepository } from '@/services/repositories/patientRepository';
 import { SupabaseQuoteRepository } from '@/services/repositories/quoteRepository';
@@ -1908,6 +1912,375 @@ describe('Supabase frontend wrapper security and degraded mode (R-11)', () => {
     await expect(repo.getQuoteWithItems('quote-1')).rejects.toThrow(
       /total_cents/,
     );
+  });
+
+  it('enforces minimal payloads, orphan draft cleanup, error code mapping (23505/23514), payment omission when includePayments=false, bigint string parsing, and zero .delete() calls in SupabaseInvoiceRepository (T-11)', async () => {
+    const sampleInvoiceRow = {
+      id: 'inv-1',
+      clinic_id: 'clinic-1',
+      patient_id: 'patient-1',
+      quote_id: 'quote-1',
+      invoice_number: 'INV-00001',
+      status: 'issued',
+      currency_code: 'USD',
+      currency_symbol: '$',
+      tax_rate_bps: 500,
+      tax_label: 'VAT',
+      secondary_currency_code: 'VES',
+      secondary_currency_symbol: 'Bs.',
+      exchange_rate_micros: '52345600',
+      subtotal_cents: '10000',
+      tax_cents: '500',
+      total_cents: '10500',
+      paid_cents: '4000',
+      balance_cents: '6500',
+      issued_at: '2026-12-14T10:00:00.000Z',
+      due_date: '2026-12-30',
+      notes: 'Due in 15 days',
+      voided_at: null,
+      voided_by: null,
+      void_reason: null,
+      created_at: '2026-12-14T10:00:00.000Z',
+      updated_at: '2026-12-14T10:00:00.000Z',
+      deleted_at: null,
+    };
+
+    const sampleItemRow = {
+      id: 'item-1',
+      clinic_id: 'clinic-1',
+      invoice_id: 'inv-1',
+      treatment_id: 'tr-1',
+      sort_order: 0,
+      treatment_code: 'PRO-01',
+      description: 'Dental Prophylaxis',
+      quantity: 2,
+      unit_price_cents: '5000',
+      line_total_cents: '10000',
+      created_at: '2026-12-14T10:00:00.000Z',
+      updated_at: '2026-12-14T10:00:00.000Z',
+      deleted_at: null,
+    };
+
+    const samplePaymentRow = {
+      id: 'pay-1',
+      clinic_id: 'clinic-1',
+      invoice_id: 'inv-1',
+      amount_cents: '4000',
+      method: 'card',
+      paid_at: '2026-12-14T11:00:00.000Z',
+      reference: 'POS-123',
+      recorded_by: 'user-admin',
+      created_at: '2026-12-14T11:00:00.000Z',
+      updated_at: '2026-12-14T11:00:00.000Z',
+      deleted_at: null,
+    };
+
+    const invoiceInsertSingleSpy = vi.fn().mockResolvedValue({
+      data: { ...sampleInvoiceRow, status: 'draft', issued_at: null },
+      error: null,
+    });
+    const invoiceInsertSelectSpy = vi
+      .fn()
+      .mockReturnValue({ single: invoiceInsertSingleSpy });
+    const invoiceInsertSpy = vi
+      .fn()
+      .mockReturnValue({ select: invoiceInsertSelectSpy });
+
+    const invoiceUpdateSingleSpy = vi
+      .fn()
+      .mockResolvedValue({ data: sampleInvoiceRow, error: null });
+    const invoiceUpdateSelectSpy = vi
+      .fn()
+      .mockReturnValue({ single: invoiceUpdateSingleSpy });
+    const orphanSelectSpy = vi.fn();
+
+    const invoiceUpdateSpy = vi.fn().mockImplementation((payload: Record<string, unknown>) => {
+      const isCleanup = 'deleted_at' in payload;
+      const isSpy = vi.fn().mockImplementation(() => {
+        if (isCleanup) {
+          const p = Promise.resolve({ data: null, error: null }) as Promise<{
+            data: null;
+            error: null;
+          }> & { select: typeof orphanSelectSpy };
+          p.select = orphanSelectSpy;
+          return p;
+        }
+        return { select: invoiceUpdateSelectSpy };
+      });
+      return { eq: vi.fn().mockReturnValue({ is: isSpy }) };
+    });
+
+    const invoiceMaybeSingleSpy = vi
+      .fn()
+      .mockResolvedValue({ data: sampleInvoiceRow, error: null });
+    const invoiceSelectSpy = vi.fn().mockReturnValue({
+      eq: vi.fn().mockReturnValue({
+        is: vi.fn().mockReturnValue({
+          maybeSingle: invoiceMaybeSingleSpy,
+        }),
+      }),
+    });
+
+    const itemInsertSpy = vi
+      .fn()
+      .mockResolvedValue({ data: null, error: null });
+    const itemSelectSpy = vi.fn().mockReturnValue({
+      eq: vi.fn().mockReturnValue({
+        is: vi.fn().mockReturnValue({
+          order: vi.fn().mockReturnValue({
+            order: vi
+              .fn()
+              .mockResolvedValue({ data: [sampleItemRow], error: null }),
+          }),
+        }),
+      }),
+    });
+
+    const paymentInsertSpy = vi
+      .fn()
+      .mockResolvedValue({ data: null, error: null });
+    const paymentSelectSpy = vi.fn().mockReturnValue({
+      eq: vi.fn().mockReturnValue({
+        is: vi.fn().mockReturnValue({
+          order: vi.fn().mockReturnValue({
+            order: vi
+              .fn()
+              .mockResolvedValue({ data: [samplePaymentRow], error: null }),
+          }),
+        }),
+      }),
+    });
+
+    const deleteSpy = vi.fn();
+    const fromSpy = vi.fn().mockImplementation((table: string) => {
+      if (table === 'invoices') {
+        return {
+          insert: invoiceInsertSpy,
+          update: invoiceUpdateSpy,
+          select: invoiceSelectSpy,
+          delete: deleteSpy,
+        };
+      }
+      if (table === 'invoice_items') {
+        return {
+          insert: itemInsertSpy,
+          select: itemSelectSpy,
+          delete: deleteSpy,
+        };
+      }
+      if (table === 'payments') {
+        return {
+          insert: paymentInsertSpy,
+          select: paymentSelectSpy,
+          delete: deleteSpy,
+        };
+      }
+      throw new Error(`Unexpected table ${table}`);
+    });
+
+    const repo = new SupabaseInvoiceRepository({
+      from: fromSpy,
+    } as unknown as DentalCareSupabaseClient);
+
+    // 1. createAndIssueInvoice sends minimal payloads & parses string bigint fields accurately
+    const issued = await repo.createAndIssueInvoice('clinic-1', {
+      patientId: 'patient-1',
+      quoteId: 'quote-1',
+      dueDate: '2026-12-30',
+      notes: 'Due in 15 days',
+      items: [
+        {
+          treatmentId: 'tr-1',
+          treatmentCode: 'PRO-01',
+          description: 'Dental Prophylaxis',
+          quantity: 2,
+          unitPriceCents: 5000,
+        },
+      ],
+    });
+
+    const headerPayload = invoiceInsertSpy.mock.calls[0]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(Object.keys(headerPayload).sort()).toEqual([
+      'clinic_id',
+      'due_date',
+      'notes',
+      'patient_id',
+      'quote_id',
+    ]);
+    expect(headerPayload).not.toHaveProperty('invoice_number');
+    expect(headerPayload).not.toHaveProperty('total_cents');
+    expect(headerPayload).not.toHaveProperty('currency_code');
+    expect(headerPayload).not.toHaveProperty('tax_rate_bps');
+
+    const itemsPayload = itemInsertSpy.mock.calls[0]?.[0] as Record<
+      string,
+      unknown
+    >[];
+    expect(itemsPayload[0]).not.toHaveProperty('line_total_cents');
+
+    const issuePayload = invoiceUpdateSpy.mock.calls[0]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(issuePayload).toEqual({ status: 'issued' });
+
+    expect(issued.invoice.totalCents).toBe(10500);
+    expect(issued.invoice.paidCents).toBe(4000);
+    expect(issued.invoice.balanceCents).toBe(6500);
+    expect(issued.invoice.exchangeRateMicros).toBe(52345600);
+    expect(issued.items[0]?.lineTotalCents).toBe(10000);
+    expect(issued.payments[0]?.amountCents).toBe(4000);
+
+    // 2. Duplicate quote 23505 maps to InvoiceRepositoryError('quote_already_invoiced')
+    invoiceInsertSingleSpy.mockResolvedValueOnce({
+      data: null,
+      error: {
+        code: '23505',
+        message: 'duplicate key idx_invoices_clinic_active_quote_unique',
+      },
+    });
+    let dupQuoteErr: unknown;
+    try {
+      await repo.createAndIssueInvoice('clinic-1', {
+        patientId: 'patient-1',
+        quoteId: 'quote-1',
+        dueDate: null,
+        notes: null,
+        items: [
+          {
+            treatmentId: null,
+            treatmentCode: null,
+            description: 'Cleaning',
+            quantity: 1,
+            unitPriceCents: 1000,
+          },
+        ],
+      });
+    } catch (err) {
+      dupQuoteErr = err;
+    }
+    expect(dupQuoteErr).toBeInstanceOf(InvoiceRepositoryError);
+    expect((dupQuoteErr as InvoiceRepositoryError).reason).toBe(
+      'quote_already_invoiced',
+    );
+    expect((dupQuoteErr as InvoiceRepositoryError).message).not.toContain(
+      'idx_invoices_clinic_active_quote_unique',
+    );
+
+    // 3. Failure inserting items discards orphan draft via deleted_at WITHOUT .select() or .delete()
+    itemInsertSpy.mockResolvedValueOnce({
+      data: null,
+      error: { code: '42501', message: 'rls failure' },
+    });
+    await expect(
+      repo.createAndIssueInvoice('clinic-1', {
+        patientId: 'patient-1',
+        quoteId: null,
+        dueDate: null,
+        notes: null,
+        items: [
+          {
+            treatmentId: null,
+            treatmentCode: null,
+            description: 'Cleaning',
+            quantity: 1,
+            unitPriceCents: 1000,
+          },
+        ],
+      }),
+    ).rejects.toThrow('Failed to insert invoice line items (code: 42501)');
+    const cleanupPayload = invoiceUpdateSpy.mock.calls[1]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(Object.keys(cleanupPayload)).toEqual(['deleted_at']);
+    expect(orphanSelectSpy).not.toHaveBeenCalled();
+
+    // 4. recordPayment sends ONLY 5 fields and maps 23514 to payment_exceeds_balance
+    await repo.recordPayment('clinic-1', {
+      invoiceId: 'inv-1',
+      amountCents: 2500,
+      method: 'cash',
+      reference: 'REC-01',
+    });
+    const payPayload = paymentInsertSpy.mock.calls[0]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(Object.keys(payPayload).sort()).toEqual([
+      'amount_cents',
+      'clinic_id',
+      'invoice_id',
+      'method',
+      'reference',
+    ]);
+    expect(payPayload).not.toHaveProperty('recorded_by');
+    expect(payPayload).not.toHaveProperty('paid_at');
+    expect(payPayload).not.toHaveProperty('deleted_at');
+
+    paymentInsertSpy.mockResolvedValueOnce({
+      data: null,
+      error: { code: '23514', message: 'Payment exceeds balance' },
+    });
+    let overpayErr: unknown;
+    try {
+      await repo.recordPayment('clinic-1', {
+        invoiceId: 'inv-1',
+        amountCents: 999999,
+        method: 'card',
+        reference: null,
+      });
+    } catch (err) {
+      overpayErr = err;
+    }
+    expect(overpayErr).toBeInstanceOf(InvoiceRepositoryError);
+    expect((overpayErr as InvoiceRepositoryError).reason).toBe(
+      'payment_exceeds_balance',
+    );
+
+    // 5. voidInvoice sends ONLY { status: 'void', void_reason }
+    invoiceUpdateSingleSpy.mockResolvedValueOnce({
+      data: {
+        ...sampleInvoiceRow,
+        status: 'void',
+        voided_at: '2026-12-14T12:00:00.000Z',
+        voided_by: 'user-admin',
+        void_reason: 'Duplicate billing',
+      },
+      error: null,
+    });
+    const voided = await repo.voidInvoice('inv-1', 'Duplicate billing');
+    const voidPayload = invoiceUpdateSpy.mock.calls[2]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(voidPayload).toEqual({
+      status: 'void',
+      void_reason: 'Duplicate billing',
+    });
+    expect(voided.status).toBe('void');
+
+    // 6. getInvoiceWithDetails({ includePayments: false }) omits payments query completely
+    const paymentSelectCallsBefore = paymentSelectSpy.mock.calls.length;
+    const dentistView = await repo.getInvoiceWithDetails('inv-1', {
+      includePayments: false,
+    });
+    expect(paymentSelectSpy.mock.calls.length).toBe(paymentSelectCallsBefore);
+    expect(dentistView?.payments).toEqual([]);
+
+    // 7. Reject malformed bigint strings and verify zero .delete() calls
+    invoiceMaybeSingleSpy.mockResolvedValueOnce({
+      data: { ...sampleInvoiceRow, balance_cents: '12.50' },
+      error: null,
+    });
+    await expect(
+      repo.getInvoiceWithDetails('inv-1', { includePayments: false }),
+    ).rejects.toThrow(/balance_cents/);
+
+    expect(deleteSpy).not.toHaveBeenCalled();
   });
 
   it('never calls getPublicUrl anywhere in src/ (private Storage signed URLs only)', () => {
