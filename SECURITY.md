@@ -14,13 +14,14 @@ Nivel de riesgo actual: **3** (desarrollo y pruebas con datos sintéticos) → *
 
 ## Inventario de secretos (solo NOMBRES, nunca valores)
 
-| Variable | Para qué | Dónde vive | Entorno | Última rotación |
+| Variable | Para qué | Dónde vive | Entorno | Estado / Última rotación |
 |---|---|---|---|---|
-| `VITE_SUPABASE_URL` | URL pública del proyecto Supabase | Vercel / `.env.local` (pública) | local / preview / prod | Pendiente setup |
-| `VITE_SUPABASE_ANON_KEY` | Clave pública anónima protegida por RLS | Vercel / `.env.local` (pública) | local / preview / prod | Pendiente setup |
-| `VITE_SENTRY_DSN` | Endpoint público de envío de errores (sin PII) | Vercel / `.env.local` (pública) | preview / prod | Pendiente setup |
-| `SUPABASE_SERVICE_ROLE_KEY` | Tareas administrativas de servidor / Edge Functions | **Solo** paneles Supabase / GitHub Secrets (jamás en frontend) | preview / prod | Pendiente setup |
-| `SUPABASE_DB_URL` | Conexión para verificación/migraciones en CI | **Solo** GitHub Secrets | CI / preview | Pendiente setup |
+| `VITE_SUPABASE_URL` | URL pública del proyecto Supabase | Vercel (`augustoalrs-projects/dentalcare`) / `.env.local` (pública) | local / preview / prod | Configurada en Vercel (2026-12-16) |
+| `VITE_SUPABASE_ANON_KEY` | Clave pública anónima protegida por RLS | Vercel (`augustoalrs-projects/dentalcare`) / `.env.local` (pública) | local / preview / prod | Configurada en Vercel (2026-12-16) |
+| `VITE_SENTRY_DSN` | Endpoint público de envío de errores (filtro anti-PII activo en `src/domain/errorSanitizer.ts`) | Vercel / `.env.local` (pública) | preview / prod | Pendiente alta en Sentry (modo no-op seguro mientras esté vacía) |
+| `VITE_APP_ENV` | Identificador de entorno (`local` / `preview` / `production`) para etiquetado en monitorización | Vercel / `.env.local` (pública) | local / preview / prod | Por defecto `local` (configurar `preview`/`production` en Vercel) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Tareas administrativas de servidor / Edge Functions | **Solo** paneles Supabase / GitHub Secrets (jamás en frontend ni `VITE_*`) | preview / prod | Sin exponer en frontend; solo panel Supabase |
+| `SUPABASE_DB_URL` | Conexión para verificación/migraciones en CI | **Solo** GitHub Actions (servicio `postgres:17` efímero) / GitHub Secrets | CI / preview | Solo CI efímero (sin secretos en repo) |
 
 ## Reglas sobre secretos (R-11 y R-16)
 - Ningún secreto en git, en el frontend ni en variables públicas (`VITE_*` / `NEXT_PUBLIC_*`).

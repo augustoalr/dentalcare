@@ -25,6 +25,10 @@ import {
   type IAuthService,
 } from '@/services/auth/authService';
 import {
+  getErrorMonitoringService,
+  type IErrorMonitoringService,
+} from '@/services/monitoring/errorMonitoringService';
+import {
   createDefaultClinicAccessRepository,
   type ClinicSummary,
   type IClinicAccessRepository,
@@ -57,14 +61,21 @@ export interface AuthProviderProps {
   children: ReactNode;
   authService?: IAuthService | null;
   clinicAccessRepository?: IClinicAccessRepository | null;
+  errorMonitoringService?: IErrorMonitoringService;
 }
 
 export function AuthProvider({
   children,
   authService,
   clinicAccessRepository,
+  errorMonitoringService,
 }: AuthProviderProps) {
-  const { syncLocale, subscribeLocaleChange } = useI18n();
+  const { locale, syncLocale, subscribeLocaleChange } = useI18n();
+
+  const resolvedMonitoringService = useMemo(
+    () => errorMonitoringService ?? getErrorMonitoringService(),
+    [errorMonitoringService],
+  );
 
   const resolvedAuthService = useMemo(
     () =>
@@ -132,6 +143,13 @@ export function AuthProvider({
       isMountedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    resolvedMonitoringService.setSessionTags({
+      role: profile?.role ?? null,
+      locale,
+    });
+  }, [locale, profile?.role, resolvedMonitoringService]);
 
   const hydrateWorkspaceForUser = useCallback(
     async (

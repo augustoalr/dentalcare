@@ -13,6 +13,7 @@ import type {
   AuthChangeEvent,
   IAuthService,
 } from '@/services/auth/authService';
+import type { IErrorMonitoringService } from '@/services/monitoring/errorMonitoringService';
 import type {
   ClinicSummary,
   IClinicAccessRepository,
@@ -143,6 +144,7 @@ function renderAppFlow(options: {
   storage?: InMemoryStorageAdapter;
   authService?: IAuthService | null;
   repository?: IClinicAccessRepository | null;
+  errorMonitoringService?: IErrorMonitoringService;
 }) {
   const storage = options.storage ?? new InMemoryStorageAdapter();
 
@@ -156,6 +158,7 @@ function renderAppFlow(options: {
         <AuthProvider
           authService={options.authService}
           clinicAccessRepository={options.repository}
+          errorMonitoringService={options.errorMonitoringService}
         >
           <MemoryRouter initialEntries={options.initialEntries ?? ['/']}>
             <AppRoutes />
@@ -526,5 +529,71 @@ describe('T-03 Authentication, Route Protection, and Clinic Shell Flow', () => {
     expect(
       await screen.findByRole('heading', { name: en.sections.billing.title }),
     ).toBeInTheDocument();
+  });
+
+  it('10. syncs non-PII monitoring session tags (role & locale) on sign-in, locale switch, and resets role to null on sign-out (T-12 M-03)', async () => {
+    const user = userEvent.setup();
+    const authRig = createMockAuthRig(SYNTHETIC_USER);
+    const repoRig = createMockRepository();
+    const setSessionTagsMock = vi.fn();
+    const mockMonitoringService: IErrorMonitoringService = {
+      isEnabled: () => true,
+      init: vi.fn(),
+      captureException: vi.fn(),
+      captureMessage: vi.fn(),
+      setSessionTags: setSessionTagsMock,
+    };
+
+    renderAppFlow({
+      initialEntries: ['/schedule'],
+      authService: authRig.authService,
+      repository: repoRig.repository,
+      errorMonitoringService: mockMonitoringService,
+    });
+
+    expect(
+      await screen.findByRole('heading', { name: en.sections.schedule.title }),
+    ).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(setSessionTagsMock).toHaveBeenLastCalledWith({
+        role: 'dentist',
+        locale: 'en',
+      });
+    });
+
+    await user.click(
+      screen.getByRole('button', { name: en.language.switchToEs }),
+    );
+
+    await waitFor(() => {
+      expect(setSessionTagsMock).toHaveBeenLastCalledWith({
+        role: 'dentist',
+        locale: 'es',
+      });
+    });
+
+    await user.click(
+      screen.getByRole('button', { name: es.auth.signOutButton }),
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: es.auth.loginTitle }),
+    ).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(setSessionTagsMock).toHaveBeenLastCalledWith({
+        role: null,
+        locale: 'es',
+      });
+    });
+
+    // Ensure only non-PII keys (`role` and `locale`) were ever passed
+    for (const [tagsArg] of setSessionTagsMock.mock.calls) {
+      expect(Object.keys(tagsArg as Record<string, unknown>).sort()).toEqual([
+        'locale',
+        'role',
+      ]);
+    }
   });
 });

@@ -40,7 +40,7 @@ jobs:
 
       - name: Check required project governance files
         run: |
-          for file in AGENTS.md README.md SECURITY.md CONTRIBUTING.md docs/PRD.md docs/ARQUITECTURA.md docs/MANAGER.md docs/ESTADO.md docs/TAREAS.md docs/APRENDIZAJE.md docs/PRUEBAS.md .env.example; do
+          for file in AGENTS.md README.md SECURITY.md CONTRIBUTING.md docs/PRD.md docs/ARQUITECTURA.md docs/MANAGER.md docs/ESTADO.md docs/TAREAS.md docs/APRENDIZAJE.md docs/PRUEBAS.md docs/DEPLOY.md .env.example; do
             if [ ! -f "$file" ]; then
               echo "ERROR: Falta el archivo obligatorio $file"
               exit 1
