@@ -22,6 +22,12 @@
     "emptyTitle": "No records yet",
     "emptyDescription": "Items will appear here as soon as your clinic adds them."
   },
+  "errorBoundary": {
+    "title": "Something unexpected happened",
+    "description": "This screen could not be displayed right now. Your clinic data is safe. You can try again or return to the main schedule.",
+    "retryButton": "Try again",
+    "homeButton": "Back to home"
+  },
   "medicalAlert": {
     "label": "Critical medical alert",
     "sampleTitle": "Penicillin allergy — Latex sensitivity",

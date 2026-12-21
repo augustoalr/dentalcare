@@ -22,6 +22,12 @@
     "emptyTitle": "Todavía no hay registros",
     "emptyDescription": "Los elementos aparecerán aquí en cuanto tu clínica los añada."
   },
+  "errorBoundary": {
+    "title": "Ocurrió un problema inesperado",
+    "description": "No pudimos mostrar esta pantalla en este momento. Los datos de tu clínica están seguros. Puedes intentarlo de nuevo o volver a la agenda principal.",
+    "retryButton": "Reintentar",
+    "homeButton": "Volver al inicio"
+  },
   "medicalAlert": {
     "label": "Alerta médica crítica",
     "sampleTitle": "Alergia a la penicilina — Sensibilidad al látex",

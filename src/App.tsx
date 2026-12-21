@@ -30,6 +30,7 @@ import type { IPatientRepository } from '@/services/repositories/patientReposito
 import type { IQuoteRepository } from '@/services/repositories/quoteRepository';
 import type { ITreatmentRepository } from '@/services/repositories/treatmentRepository';
 import type { IWhatsAppService } from '@/services/whatsapp/whatsappService';
+import { LocalizedAppErrorBoundary } from '@/ui/components/states/AppErrorBoundary';
 
 export interface AppRoutesProps {
   readonly patientRepository?: IPatientRepository | null;
@@ -129,11 +130,13 @@ export function AppRoutes({
 export function App() {
   return (
     <I18nProvider>
-      <AuthProvider>
-        <BrowserRouter>
-          <AppRoutes />
-        </BrowserRouter>
-      </AuthProvider>
+      <LocalizedAppErrorBoundary>
+        <AuthProvider>
+          <BrowserRouter>
+            <AppRoutes />
+          </BrowserRouter>
+        </AuthProvider>
+      </LocalizedAppErrorBoundary>
     </I18nProvider>
   );
 }

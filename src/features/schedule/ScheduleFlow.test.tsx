@@ -479,6 +479,10 @@ describe('T-08 Schedule, Daily Summary Panel & Clinical Notes UI Flow', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(en.states.loadingTitle);
 
+    await waitFor(() => {
+      expect(typeof rejectFirstLoad).toBe('function');
+    });
+
     rejectFirstLoad(new Error('Network error'));
 
     const alert = await screen.findByRole('alert');
