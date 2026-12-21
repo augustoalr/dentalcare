@@ -1,12 +1,12 @@
 # ESTADO del proyecto — DentalCare
 
-Última actualización: 2026-12-21 09:09 GST por Manager (Prompt T-12 APTO en b0fb79c; inicio Coder T-12)
+Última actualización: 2026-12-21 15:35 GST por Manager (Cierre T-12 PR #53 fusionado en 737f48a; prompt T-13 enviado a Revisor)
 Nivel de riesgo del proyecto: 3 (sube a 4 antes de pacientes reales) · Modo profesor: SÍ · Lecciones: `docs/APRENDIZAJE.md`
 
 ## Ahora mismo
-- En curso: `T-12` — Documentación de Despliegue (`docs/DEPLOY.md`), Sentry con filtro anti-PII y Rollback (`[DELICADA]`, prompt `APTO` en `b0fb79c`, Coder en rama `t-12-deploy-sentry-rollback`)
-- Bloqueado por el humano: Ninguno para desarrollar `T-12` (el wrapper Sentry degrada limpiamente sin DSN; configurar cuenta gratuita de Sentry opcionalmente para probar en vivo)
-- Próxima tarea propuesta: `T-13` — Dataset Sintético de Validación, Auditoría de `SECURITY.md` y MVP `v0.1.0` (`[DELICADA]`, tras fusionar `T-12`)
+- En curso: `T-13` — Dataset Sintético de Validación, Auditoría de `SECURITY.md` y MVP `v0.1.0` (`[DELICADA]`, prompt `docs/prompts/T-13.md` en revisión por `Revisor T-13` antes de entregarse al Coder, R-02)
+- Bloqueado por el humano: Ninguno para desarrollar `T-13` (tras fusionar `T-13`, validación funcional completa con Augusto y la Dra. Nur antes de etiquetar `v0.1.0`)
+- Próxima tarea propuesta: `T-14` — Borrador de Privacidad, Términos y Checklist de Paso a Nivel de Riesgo 4 (`[DELICADA]`, tras cerrar `T-13`)
 
 ## Tabla de tareas
 
@@ -25,8 +25,8 @@ Nivel de riesgo del proyecto: 3 (sube a 4 antes de pacientes reales) · Modo pro
 | T-09b Modo bimoneda (USD + Bs. + tasa del día) | T-09b modo-bimoneda | `t-09b-modo-bimoneda` | — (en serie) | #42 | ✅ Fusionada | 2026-11-29 | 2026-12-13 (`08cab32`) | 1 (PR) / 2 (prompt) | 2 (en prompt: B-01/B-02; 0 en PR) | `[DELICADA]` Revisor `APROBADO` en `be02bd56` al 1.er intento; preview + 3 eventos `clinic.dual_currency_updated` en `dentalcare-dev`: PASÓ |
 | T-10 Presupuestos exactos | T-10 presupuestos-exactos | `t-10-presupuestos-exactos` | — (en serie) | #46 | ✅ Fusionada | 2026-12-13 | 2026-12-14 (`6d2d56d`) | 2 (PR) / 2 (prompt) | 4 (3 en prompt: B-01..B-03; 1 en PR: B-01 orden rollback completo) | `[DELICADA]` Revisor `APROBADO` en `1e4083e7`; preview + 5 eventos `quote.*` sin PII en `dentalcare-dev`: PASÓ |
 | T-11 Facturación y pagos básicos | T-11 facturacion-pagos | `t-11-facturacion-pagos` | — (en serie) | #49 | ✅ Fusionada | 2026-12-14 | 2026-12-16 (`ef5b20f`) | 2 (PR) / 1 (prompt) | 2 (en PR: B-01 alerta duplicada, B-02 `.catch()` `fromQuote`; 0 en SQL/prompt) | `[DELICADA]` Revisor `APROBADO` en `54f40b9c`; preview + 9 eventos `invoice.*`/`payment.recorded` sin PII en `dentalcare-dev`: PASÓ |
-| T-12 Deploy + Sentry + Rollback | T-12 deploy-sentry-rollback | `t-12-deploy-sentry-rollback` | — (en serie) | — | 🛠️ En curso | 2026-12-16 | | 2 (prompt) | 2 (en prompt: B-01 `ui.click` PII, B-02 rutas Storage/claves/`logentry`) | `[DELICADA]` Prompt `docs/prompts/T-12.md` `APTO` (`b0fb79c`, R-02); Coder en desarrollo |
-| T-13 Demo sintética + MVP v0.1.0 | — | — | — (en serie) | — | ⏳ Pendiente | | | | | `[DELICADA]` Crea `CHANGELOG.md` |
+| T-12 Deploy + Sentry + Rollback | T-12 deploy-sentry-rollback | `t-12-deploy-sentry-rollback` | — (en serie) | #53 | ✅ Fusionada | 2026-12-16 | 2026-12-21 (`737f48a`) | 1 (PR) / 2 (prompt) | 2 (en prompt: B-01 `ui.click` PII, B-02 rutas Storage/claves/`logentry`; 0 en PR) | `[DELICADA]` Revisor `APROBADO` en `c46a2741` al 1.er intento; `docs/DEPLOY.md`, Sentry v11 `ZERO_PII_DATA_COLLECTION`, cabeceras HTTP verificadas en vivo + preview Augusto: PASÓ |
+| T-13 Demo sintética + MVP v0.1.0 | Revisor T-13 | `main` (prompt) | — (en serie) | — | 🔍 En revisión | 2026-12-21 | | 1 (prompt) | 0 | `[DELICADA]` Prompt `docs/prompts/T-13.md` en validación por Revisor antes de Coder (R-02); crea `CHANGELOG.md` y seed sintético Dubái AED 5% |
 | T-14 Privacidad + Paso a Nivel 4 | — | — | — (en serie) | — | ⏳ Pendiente | | | | | `[DELICADA]` Obligatorio antes de pacientes reales |
 
 Estados: ⏳ Pendiente · 🛠️ En curso · 🔍 En revisión · 🔁 Cambios pedidos · ✅ Fusionada · ⛔ Bloqueada
@@ -43,10 +43,9 @@ Estados: ⏳ Pendiente · 🛠️ En curso · 🔍 En revisión · 🔁 Cambios 
 - Ninguno por ahora.
 
 ## Documentos pendientes
-- `docs/DEPLOY.md` → `T-12`, antes del primer deploy de pruebas con la Dra. Nur
 - `CHANGELOG.md` → `T-13`, con la primera versión publicada (`v0.1.0`)
 - Privacidad y términos → `T-14`, obligatorio antes de admitir usuarios/pacientes reales
 
 ## Métricas (actualizar al cerrar cada tarea)
-- Lead time medio: ~2 h (13 tareas) · Bugs en producción este mes: 0 · CAMBIOS NECESARIOS del Revisor: 13
-- CI verde al primer intento: 12 / 13 · Lecciones anotadas: 14
+- Lead time medio: ~2 h (14 tareas) · Bugs en producción este mes: 0 · CAMBIOS NECESARIOS del Revisor: 13
+- CI verde al primer intento: 13 / 14 · Lecciones anotadas: 15
